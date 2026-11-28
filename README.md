@@ -8,7 +8,7 @@
 | --- | --- |
 | `web/` | Next.js(App Router, TypeScript, Tailwind) 사이트 |
 | `supabase/` | DB 스키마(`migrations/`)와 게임 목록·예시 일정(`seed.sql`) |
-| `collector/` | 매일 공식 채널을 수집하는 스크립트 (예정) |
+| `collector/` | 공식 채널을 수집해 일정을 추출·저장하는 스크립트 (GitHub Actions로 실행) |
 
 ## 실행
 
@@ -26,6 +26,30 @@ npm test         # 날짜 계산 테스트
 1. Supabase에서 새 프로젝트를 만든다.
 2. SQL Editor에서 `supabase/migrations/0001_init.sql`, `supabase/seed.sql`을 차례로 실행한다.
 3. Project Settings → API의 URL과 publishable key를 `web/.env.local`에 넣는다.
+
+## 수집기
+
+```bash
+cd collector
+npm install
+npm run dry      # DB 없이 HoYoLAB 최근 공지에서 일정을 뽑아 출력만 함
+npm start        # DB의 sources를 돌며 수집 → 추출 → 저장 → 오래된 데이터 삭제
+npm test         # 분류·추출·검증 테스트
+```
+
+한 번 실행할 때의 흐름:
+
+1. `sources`에서 돌 차례(`interval_min` 경과)인 소스를 고른다.
+2. 공지 목록을 받아, 처음 보거나 수정된 글만 본문을 가져와 `raw_posts`에 저장한다 (요청 사이 1.5초).
+3. 제목 키워드로 일정 공지만 고른다.
+4. Claude Haiku(`claude-haiku-5-5`)가 본문에서 일정을 JSON으로 뽑는다. `ANTHROPIC_API_KEY`가 없으면 "날짜 ~ 날짜" 규칙으로만 뽑는다.
+5. "업데이트 후 ~" 시작은 같은 날 점검 종료 시각으로 채운다.
+6. 검증(신뢰도 0.8 이상, 기간 90일 이하, 게시일 근처 날짜)을 통과하면 `published`, 아니면 `draft`로 저장한다.
+7. 기간이 지난 데이터를 지운다 (일정 90일, 원문·실행 기록 30일).
+
+GitHub Actions(`.github/workflows/collect.yml`)가 3시간마다 실행하며, 저장소 Settings → Secrets에 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY`(, 선택 `DISCORD_WEBHOOK_URL`)를 넣어야 한다. 같은 소스가 3번 연속 실패하면 디스코드로 알린다.
+
+현재 소스: HoYoLAB 공지 (원신, 붕괴: 스타레일, 젠레스 존 제로). 다른 게임은 `collector/src/`에 파서를 추가하고 `sources`에 행을 넣는다.
 
 ## 화면
 

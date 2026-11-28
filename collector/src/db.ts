@@ -1,0 +1,124 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { Extracted, Post, Source } from './types.ts'
+
+// 쓰기는 service_role 키로만 한다 (RLS를 우회하는 키라 GitHub Secrets에만 둔다).
+export function connect(): SupabaseClient {
+  const url = process.env.SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !key) throw new Error('SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY가 필요합니다 (DB 없이 확인하려면 --dry-run)')
+  return createClient(url, key, { auth: { persistSession: false } })
+}
+
+const must = <T>(r: { data: T; error: { message: string } | null }, what: string): T => {
+  if (r.error) throw new Error(`${what}: ${r.error.message}`)
+  return r.data
+}
+
+// 이번에 돌 차례인 소스 (마지막 성공 후 interval_min이 지난 것)
+export async function dueSources(db: SupabaseClient, now = Date.now()): Promise<Source[]> {
+  const rows = must(
+    await db
+      .from('sources')
+      .select('id, game_id, kind, url, parser_key, interval_min, last_success_at, games!inner(name, timezone, is_active)')
+      .eq('games.is_active', true),
+    'sources 조회',
+  ) as unknown as (Source & { interval_min: number; last_success_at: string | null; games: { name: string; timezone: string } })[]
+  return rows
+    // 10분 여유: 정각 cron이 몇 분 늦게 돌아도 하루 한 번은 돌게
+    .filter((s) => !s.last_success_at || now - Date.parse(s.last_success_at) >= (s.interval_min - 10) * 60_000)
+    .map((s) => ({ ...s, game_name: s.games.name, timezone: s.games.timezone }))
+}
+
+export async function startRun(db: SupabaseClient, sourceId: number) {
+  return must(await db.from('crawl_runs').insert({ source_id: sourceId }).select('id').single(), 'crawl_runs 기록')!.id as number
+}
+
+export async function finishRun(db: SupabaseClient, runId: number, r: { ok: boolean; new_posts?: number; deleted?: number; error?: string }) {
+  must(await db.from('crawl_runs').update({ ...r, finished_at: new Date().toISOString() }).eq('id', runId), 'crawl_runs 갱신')
+}
+
+export async function markSource(db: SupabaseClient, s: Source, ok: boolean): Promise<number> {
+  if (ok) {
+    must(await db.from('sources').update({ last_success_at: new Date().toISOString(), fail_count: 0 }).eq('id', s.id), 'sources 갱신')
+    return 0
+  }
+  const cur = must(await db.from('sources').select('fail_count').eq('id', s.id).single(), 'sources 조회')
+  const fails = (cur!.fail_count as number) + 1
+  must(await db.from('sources').update({ fail_count: fails }).eq('id', s.id), 'sources 갱신')
+  return fails
+}
+
+// 새 글이거나 수정된 글을 저장하고 id를 돌려준다 (수정 여부는 seenPost의 해시로 먼저 확인)
+export async function saveRawPost(db: SupabaseClient, sourceId: number, p: Post, body: string, hash: string) {
+  const row = { source_id: sourceId, external_id: p.external_id, title: p.title, body, url: p.url, published_at: p.published_at, content_hash: hash, fetched_at: new Date().toISOString(), extract_status: 'pending' }
+  return must(await db.from('raw_posts').upsert(row, { onConflict: 'source_id,external_id' }).select('id').single(), 'raw_posts 저장')!.id as number
+}
+
+export async function setExtractStatus(db: SupabaseClient, id: number, status: 'done' | 'skipped' | 'failed') {
+  must(await db.from('raw_posts').update({ extract_status: status }).eq('id', id), 'raw_posts 상태')
+}
+
+export async function seenPost(db: SupabaseClient, sourceId: number, externalId: string) {
+  const r = must(await db.from('raw_posts').select('content_hash').eq('source_id', sourceId).eq('external_id', externalId).maybeSingle(), 'raw_posts 조회')
+  return r?.content_hash as string | undefined
+}
+
+// 같은 게임·종류·제목의 최근 일정이 있으면 기간을 고치고 version을 올림, 없으면 새로 추가
+export async function saveEvent(
+  db: SupabaseClient,
+  e: Extracted & { game_id: number; raw_post_id: number; source_url: string; status: 'published' | 'draft' },
+) {
+  const old = must(
+    await db
+      .from('events')
+      .select('id, version, status')
+      .eq('game_id', e.game_id)
+      .eq('type', e.type)
+      .eq('title', e.title)
+      .gte('end_at', new Date(Date.now() - 30 * 864e5).toISOString())
+      .maybeSingle(),
+    'events 조회',
+  )
+  const row = {
+    game_id: e.game_id,
+    raw_post_id: e.raw_post_id,
+    source_url: e.source_url,
+    type: e.type,
+    title: e.title,
+    start_at: e.start_at,
+    end_at: e.end_at,
+    confidence: e.confidence,
+    // 운영자가 반려한 일정은 다시 살리지 않음
+    status: old?.status === 'rejected' ? 'rejected' : e.status,
+    updated_at: new Date().toISOString(),
+  }
+  if (old) must(await db.from('events').update({ ...row, version: old.version + 1 }).eq('id', old.id), 'events 수정')
+  else must(await db.from('events').insert(row), 'events 추가')
+}
+
+export async function recentMaintenances(db: SupabaseClient, gameId: number) {
+  return must(
+    await db
+      .from('events')
+      .select('end_at')
+      .eq('game_id', gameId)
+      .eq('type', 'maintenance')
+      .gte('end_at', new Date(Date.now() - 60 * 864e5).toISOString()),
+    'events 조회',
+  ) as { end_at: string }[]
+}
+
+// 기획서 5장 보관 기간: events 종료 90일, raw_posts·crawl_runs 30일
+export async function deleteOld(db: SupabaseClient, now = Date.now()) {
+  const ago = (d: number) => new Date(now - d * 864e5).toISOString()
+  const n = async (q: PromiseLike<{ count: number | null; error: { message: string } | null }>, what: string) => {
+    const r = await q
+    if (r.error) throw new Error(`${what}: ${r.error.message}`)
+    return r.count ?? 0
+  }
+  return (
+    (await n(db.from('events').delete({ count: 'exact' }).lt('end_at', ago(90)), 'events 삭제')) +
+    (await n(db.from('raw_posts').delete({ count: 'exact' }).lt('fetched_at', ago(30)), 'raw_posts 삭제')) +
+    (await n(db.from('crawl_runs').delete({ count: 'exact' }).lt('started_at', ago(30)), 'crawl_runs 삭제'))
+  )
+}

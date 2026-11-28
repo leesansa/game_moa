@@ -1,0 +1,31 @@
+export const EVENT_TYPES = ['update', 'banner', 'event', 'maintenance', 'broadcast', 'coupon'] as const
+export type EventType = (typeof EVENT_TYPES)[number]
+
+// 소스 종류와 상관없이 하나로 맞춘 원문
+export type Post = {
+  external_id: string
+  title: string
+  url: string
+  published_at: string // ISO
+  version: string // 수정 감지용 (수정 시각 등)
+}
+
+// 추출한 일정 (DB events 행이 되기 전)
+export type Extracted = {
+  type: EventType
+  title: string
+  start_at: string // ISO 8601, 시간대 포함
+  end_at: string
+  start_after_update: boolean // "업데이트 후 ~"처럼 시작이 점검 종료에 맞물린 경우
+  confidence: number
+}
+
+export type Source = {
+  id: number
+  game_id: number
+  game_name: string
+  timezone: string
+  kind: string
+  url: string
+  parser_key: string
+}
