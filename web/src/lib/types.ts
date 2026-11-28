@@ -1,0 +1,22 @@
+export type EventType = 'update' | 'banner' | 'event' | 'maintenance' | 'broadcast' | 'coupon'
+
+export const TYPE_LABEL: Record<EventType, string> = {
+  update: '업데이트',
+  banner: '픽업',
+  event: '이벤트',
+  maintenance: '점검',
+  broadcast: '방송',
+  coupon: '쿠폰',
+}
+
+export type Game = { id: number; slug: string; name: string; color: string }
+
+export type GameEvent = {
+  id: number
+  game_id: number
+  type: EventType
+  title: string
+  start_at: string
+  end_at: string
+  source_url: string | null
+}

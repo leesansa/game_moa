@@ -1,0 +1,31 @@
+-- 게임 목록과 화면 확인용 예시 일정.
+-- 0001_init.sql 다음에 실행한다. 예시 일정은 제목에 (예시)가 붙어 있고, 수집기가 돌기 시작하면 지운다:
+--   delete from events where title like '%(예시)%';
+
+insert into games (slug, name, publisher, color, sort) values
+  ('genshin',     '원신',              'HoYoverse',      '#3b82f6', 1),
+  ('hsr',         '붕괴: 스타레일',     'HoYoverse',      '#8b5cf6', 2),
+  ('zzz',         '젠레스 존 제로',     'HoYoverse',      '#f59e0b', 3),
+  ('wuwa',        '명조: 워더링 웨이브', 'Kuro Games',     '#14b8a6', 4),
+  ('bluearchive', '블루 아카이브',      '넥슨',           '#0ea5e9', 5),
+  ('nikke',       '승리의 여신: 니케',  'Level Infinite', '#ef4444', 6),
+  ('arknights',   '명일방주',           'Yostar',         '#64748b', 7),
+  ('umamusume',   '우마무스메',         '카카오게임즈',    '#22c55e', 8),
+  ('trickcal',    '트릭컬 리바이브',    '에픽카일',        '#ec4899', 9),
+  ('epicseven',   '에픽세븐',           '스마일게이트',    '#f97316', 10)
+on conflict (slug) do nothing;
+
+-- 오늘 기준 상대 날짜라 언제 실행해도 달력에 보인다.
+insert into events (game_id, type, title, start_at, end_at, status, source_url)
+select g.id, e.type::event_type, e.title, now() + e.s, now() + e.e, 'published', null
+from (values
+  ('genshin',     'banner',      '한정 픽업 기원 (예시)',  interval '-5 days', interval '9 days'),
+  ('genshin',     'event',       '시즌 이벤트 (예시)',     interval '-2 days', interval '12 days'),
+  ('hsr',         'maintenance', '버전 업데이트 점검 (예시)', interval '4 days', interval '4 days 5 hours'),
+  ('hsr',         'banner',      '캐릭터 이벤트 워프 (예시)', interval '4 days', interval '25 days'),
+  ('wuwa',        'update',      '3.8 업데이트 (예시)',    interval '-10 days', interval '30 days'),
+  ('wuwa',        'broadcast',   '특별 방송 (예시)',       interval '1 day',   interval '1 day 1 hour'),
+  ('bluearchive', 'event',       '스토리 이벤트 (예시)',   interval '-8 days', interval '3 hours'),
+  ('nikke',       'banner',      '픽업 모집 (예시)',       interval '2 days',  interval '16 days')
+) as e(slug, type, title, s, e)
+join games g on g.slug = e.slug;
