@@ -29,3 +29,15 @@ from (values
   ('nikke',       'banner',      '픽업 모집 (예시)',       interval '2 days',  interval '16 days')
 ) as e(slug, type, title, s, e)
 join games g on g.slug = e.slug;
+
+-- HoYoverse 공지의 "서버 시간"은 아시아 서버 기준 UTC+8
+update games set timezone = 'Asia/Shanghai' where slug in ('genshin', 'hsr', 'zzz');
+
+-- 수집 소스: HoYoLAB 공지(type=1). gids 2 = 원신, 6 = 스타레일, 8 = 젠레스 존 제로
+insert into sources (game_id, kind, url, parser_key)
+select g.id, 'hoyolab',
+       'https://bbs-api-os.hoyolab.com/community/post/wapi/getNewsList?gids=' || v.gid || '&page_size=15&type=1',
+       'hoyolab'
+from (values ('genshin', 2), ('hsr', 6), ('zzz', 8)) as v(slug, gid)
+join games g on g.slug = v.slug
+on conflict (game_id, url) do nothing;

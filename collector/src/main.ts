@@ -1,0 +1,109 @@
+// 게임 모아 수집기: 기획서 6장의 9단계를 한 번 실행한다.
+//   npm start            DB의 sources를 돌며 수집·추출·저장·삭제
+//   npm run dry          DB 없이 HoYoLAB 3개 게임 최근 공지를 추출해 화면에 출력만 함
+import { createHash } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
+import * as db from './db.ts'
+import { extractByClaude, extractByRules, isScheduleTitle, offsetOf } from './extract.ts'
+import { listPosts, postBody } from './hoyolab.ts'
+import type { Extracted, Post, Source } from './types.ts'
+import { check, resolveAfterUpdate } from './validate.ts'
+
+const DRY = process.argv.includes('--dry-run')
+const USE_CLAUDE = Boolean(process.env.ANTHROPIC_API_KEY)
+const PARSERS: Record<string, { list: (url: string) => Promise<Post[]>; body: (id: string) => Promise<string> }> = {
+  hoyolab: { list: listPosts, body: postBody },
+}
+const MAX_AGE = 30 * 864e5 // 30일 넘은 글은 다시 보지 않음 (raw_posts 보관 기간과 같게)
+const PAUSE = 1500 // 요청 사이 간격(ms)
+
+async function extract(s: Source, p: Post, body: string): Promise<Extracted[]> {
+  const serverOffset = offsetOf(s.timezone, new Date(p.published_at))
+  return USE_CLAUDE
+    ? extractByClaude({ game: s.game_name, title: p.title, body, publishedAt: p.published_at, serverOffset })
+    : extractByRules(p.title, body, serverOffset)
+}
+
+async function alert(text: string) {
+  console.error(text)
+  const hook = process.env.DISCORD_WEBHOOK_URL
+  if (hook) await fetch(hook, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content: `[게임 모아 수집기] ${text}` }) }).catch(() => {})
+}
+
+async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source) {
+  const parser = PARSERS[s.parser_key]
+  if (!parser) throw new Error(`파서 없음: ${s.parser_key}`)
+  const posts = (await parser.list(s.url)).filter((p) => Date.now() - Date.parse(p.published_at) < MAX_AGE)
+  let fresh = 0
+  for (const p of posts) {
+    const hash = createHash('sha256').update(`${p.title}\n${p.version}`).digest('hex')
+    if (conn && (await db.seenPost(conn, s.id, p.external_id)) === hash) continue
+    const schedule = isScheduleTitle(p.title)
+    if (DRY && !schedule) continue
+    await sleep(PAUSE)
+    const body = await parser.body(p.external_id)
+    fresh++
+    const rawId = conn ? await db.saveRawPost(conn, s.id, p, body, hash) : 0
+    if (!schedule) {
+      if (conn) await db.setExtractStatus(conn, rawId, 'skipped')
+      continue
+    }
+    try {
+      let items = await extract(s, p, body)
+      const maints = [...items.filter((e) => e.type === 'maintenance'), ...(conn ? await db.recentMaintenances(conn, s.game_id) : [])]
+      items = resolveAfterUpdate(items, maints)
+      for (const e of items) {
+        const v = check(e, p.published_at)
+        if (DRY) console.log(`  ${v.publish ? '게시' : '숨김'} [${e.type}] ${e.title} | ${e.start_at} ~ ${e.end_at} | ${e.confidence}${v.reason ? ` (${v.reason})` : ''}`)
+        else await db.saveEvent(conn!, { ...e, game_id: s.game_id, raw_post_id: rawId, source_url: p.url, status: v.publish ? 'published' : 'draft' })
+      }
+      if (DRY && !items.length) console.log(`  (일정 없음) ${p.title}`)
+      if (conn) await db.setExtractStatus(conn, rawId, 'done')
+    } catch (err) {
+      // 글 하나의 추출 실패는 기록만 하고 다음 글로 넘어감 (해시가 저장돼 있어 다음 실행에 재시도하지 않으므로 failed로 남김)
+      console.error(`  추출 실패: ${p.title}: ${(err as Error).message}`)
+      if (conn) await db.setExtractStatus(conn, rawId, 'failed')
+    }
+  }
+  return fresh
+}
+
+async function main() {
+  if (!USE_CLAUDE) console.warn('ANTHROPIC_API_KEY가 없어 규칙 추출만 합니다. 결과는 모두 숨김(draft)으로 저장됩니다.')
+
+  if (DRY) {
+    const hoyo = (gid: number, game_name: string): Source => ({
+      id: 0, game_id: 0, game_name, timezone: 'Asia/Shanghai', kind: 'hoyolab', parser_key: 'hoyolab',
+      url: `https://bbs-api-os.hoyolab.com/community/post/wapi/getNewsList?gids=${gid}&page_size=15&type=1`,
+    })
+    for (const s of [hoyo(2, '원신'), hoyo(6, '붕괴: 스타레일'), hoyo(8, '젠레스 존 제로')]) {
+      console.log(`\n== ${s.game_name}`)
+      await runSource(null, s)
+    }
+    return
+  }
+
+  const conn = db.connect()
+  for (const s of await db.dueSources(conn)) {
+    const runId = await db.startRun(conn, s.id)
+    try {
+      const fresh = await runSource(conn, s)
+      await db.markSource(conn, s, true)
+      await db.finishRun(conn, runId, { ok: true, new_posts: fresh })
+      console.log(`${s.game_name} (${s.kind}): 새 글 ${fresh}건`)
+    } catch (err) {
+      const msg = (err as Error).message
+      const fails = await db.markSource(conn, s, false)
+      await db.finishRun(conn, runId, { ok: false, error: msg })
+      if (fails >= 3) await alert(`${s.game_name} ${s.kind} 소스가 ${fails}회 연속 실패: ${msg}`)
+      else console.error(`${s.game_name}: ${msg}`)
+    }
+  }
+  const deleted = await db.deleteOld(conn)
+  console.log(`오래된 데이터 ${deleted}건 삭제`)
+}
+
+main().catch(async (err) => {
+  await alert(`수집기 중단: ${(err as Error).message}`)
+  process.exit(1)
+})
