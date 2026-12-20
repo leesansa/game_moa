@@ -17,7 +17,7 @@ const LLM = process.env.ANTHROPIC_API_KEY ? { name: 'Claude', run: extractByClau
   : process.env.GEMINI_API_KEY ? { name: 'Gemini', run: extractByGemini }
   : null
 const PARSERS: Record<string, Parser> = { hoyolab: { list: listPosts, body: postBody }, wuwa, nexon, stove, nikke, daum_cafe: daumCafe }
-const MAX_AGE = 30 * 864e5 // 30일 넘은 글은 다시 보지 않음 (raw_posts 보관 기간과 같게)
+const MAX_AGE = 45 * 864e5 // 한 버전이 6주라 버전 안내가 유효한 동안 본다 (raw_posts 보관 기간과 같게)
 const PAUSE = 1500 // 요청 사이 간격(ms)
 // shortcut: Gemini 무료 등급의 분당 한도(약 10회)를 넘지 않게 호출 사이 6초. 유료로 바꾸면 줄인다.
 const LLM_PAUSE = LLM?.name === 'Gemini' ? 6000 : 0
@@ -79,7 +79,7 @@ async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source, 
       if (DRY && !items.length) console.log(`  (일정 없음) ${p.title}`)
       if (conn) await db.setExtractStatus(conn, rawId, 'done')
     } catch (err) {
-      // 글 하나의 추출 실패는 기록만 하고 다음 글로 넘어감 (해시가 저장돼 있어 다음 실행에 재시도하지 않으므로 failed로 남김)
+      // 글 하나의 추출 실패는 기록만 하고 다음 글로 넘어감 (failed로 남긴 글은 다음 수집 때 다시 시도한다)
       console.error(`  추출 실패: ${p.title}: ${(err as Error).message}`)
       if (conn) await db.setExtractStatus(conn, rawId, 'failed')
     }
@@ -91,14 +91,14 @@ async function main() {
   console.log(LLM ? `일정 추출: ${LLM.name}` : 'LLM 키(ANTHROPIC_API_KEY 또는 GEMINI_API_KEY)가 없어 규칙 추출만 합니다. 결과는 모두 숨김(draft)으로 저장됩니다.')
 
   if (DRY) {
-    const hoyo = (gid: number) => `https://bbs-api-os.hoyolab.com/community/post/wapi/getNewsList?gids=${gid}&page_size=15&type=1`
+    const hoyo = (gid: number) => [[1, 15], [3, 20]].map(([type, size]) => `https://bbs-api-os.hoyolab.com/community/post/wapi/getNewsList?gids=${gid}&page_size=${size}&type=${type}`)
     const ba = (board: number) => `https://forum.nexon.com/api/v1/board/${board}/threads?alias=bluearchive&pageNo=1&paginationType=PAGING&pageSize=15&blockSize=5`
     const e7 = (board: number) => `https://api.onstove.com/cwms/v3.0/article_group/BOARD/${board}/article/list?sort_type_code=LATEST&page=1&size=15`
     // supabase/seed.sql의 sources와 같은 목록
     const list: [string, string, string[]][] = [
-      ['원신', 'hoyolab', [hoyo(2)]],
-      ['붕괴: 스타레일', 'hoyolab', [hoyo(6)]],
-      ['젠레스 존 제로', 'hoyolab', [hoyo(8)]],
+      ['원신', 'hoyolab', hoyo(2)],
+      ['붕괴: 스타레일', 'hoyolab', hoyo(6)],
+      ['젠레스 존 제로', 'hoyolab', hoyo(8)],
       ['명조: 워더링 웨이브', 'wuwa', ['https://hw-media-cdn-mingchao.kurogame.com/akiwebsite/website2.0/json/G152/kr/ArticleMenu.json']],
       ['블루 아카이브', 'nexon', [ba(1076)]],
       ['승리의 여신: 니케', 'nikke', ['https://nikke-kr.com/news.html']],

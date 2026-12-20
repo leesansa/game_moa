@@ -110,7 +110,7 @@ const PARSERS: Record<string, Parser> = { hoyolab: { list: listPosts, body: post
 
 | 게임 | 채널 | 파서 |
 | --- | --- | --- |
-| 원신, 붕괴: 스타레일, 젠레스 존 제로 | HoYoLAB 공지 | `hoyolab` |
+| 원신, 붕괴: 스타레일, 젠레스 존 제로 | HoYoLAB 공지·정보 게시판 | `hoyolab` |
 | 명조: 워더링 웨이브 | 공식 홈페이지 공지 | `wuwa` |
 | 블루 아카이브 | 넥슨 포럼 업데이트 · 점검 게시판 | `nexon` |
 | 승리의 여신: 니케 | 공식 홈페이지 공지사항 | `nikke` |
@@ -235,7 +235,7 @@ erDiagram
 | --- | --- | --- |
 | `games` | 게임 이름, 색, 서버 시간대 | 안 함 |
 | `sources` | 채널 주소, 파서 이름, 수집 간격, 연속 실패 횟수 | 안 함 |
-| `raw_posts` | 수집한 공지 원문과 해시 | 수집 30일 뒤 |
+| `raw_posts` | 수집한 공지 원문과 해시 | 수집 45일 뒤 |
 | `events` | 사이트에 보여 줄 일정 | 종료 90일 뒤 |
 | `crawl_runs` | 실행 결과와 오류 | 30일 뒤 |
 | `admins` | 관리자로 등록된 계정 | 안 함 |

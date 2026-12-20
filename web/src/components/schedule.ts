@@ -20,8 +20,10 @@ export function groupEvents(events: GameEvent[], now: number) {
 
 export function calendarPreview(events: GameEvent[], now: number) {
   const { ongoing, upcoming, ended } = groupEvents(events, now)
-  const sorted = [...ongoing, ...upcoming, ...ended]
-  const count = Math.max(3, ongoing.filter(e => eventState(e, now).urgent).length)
+  // 곧 끝나는 일정과 예정된 업데이트·점검은 접지 않는다
+  const first = [...ongoing.filter(e => eventState(e, now).urgent), ...upcoming.filter(e => e.type === 'update' || e.type === 'maintenance')]
+  const sorted = [...first, ...[...ongoing, ...upcoming, ...ended].filter(e => !first.includes(e))]
+  const count = Math.max(3, first.length)
   return { visible: sorted.slice(0, count), hidden: sorted.slice(count) }
 }
 
