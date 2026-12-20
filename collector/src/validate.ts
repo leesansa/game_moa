@@ -24,11 +24,12 @@ export function resolveAfterUpdate(items: Extracted[], maintenances: { end_at: s
   return items.map((e) => {
     if (!e.start_after_update) return e
     const day = e.start_at.slice(0, 10)
-    const m = maintenances.find((x) => x.end_at.slice(0, 10) === day || sameDay(x.end_at, e.start_at))
+    const m = maintenances.find((x) => kstDay(x.end_at) === day)
       ?? (Math.abs(Date.parse(e.start_at) - pub) < 1.5 * DAY ? near : undefined)
-    return m ? { ...e, start_at: new Date(m.end_at).toISOString(), start_after_update: false } : e
+    if (m) return { ...e, start_at: new Date(m.end_at).toISOString(), start_after_update: false }
+    // 점검 시각은 몰라도 날짜가 공지에 있으면 그날 0시(KST)로 둔다. 사이트는 0시를 날짜만 표시한다.
+    return e.update_day_known ? { ...e, start_at: `${day}T00:00:00+09:00`, start_after_update: false } : e
   })
 }
 
-const sameDay = (a: string, b: string) =>
-  new Date(a).toISOString().slice(0, 10) === new Date(b).toISOString().slice(0, 10)
+const kstDay = (iso: string) => new Date(Date.parse(iso) + 9 * 36e5).toISOString().slice(0, 10)

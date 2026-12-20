@@ -41,3 +41,20 @@ select g.id, 'hoyolab',
 from (values ('genshin', 2), ('hsr', 6), ('zzz', 8)) as v(slug, gid)
 join games g on g.slug = v.slug
 on conflict (game_id, url) do nothing;
+
+-- 그 밖의 공식 채널. 점검 공지가 있는 소스를 먼저 넣는다 (뒤 소스의 "점검 후 ~" 시작을 채우는 데 쓴다).
+-- 명일방주·트릭컬은 일정 공지가 네이버에만 있고 네이버 약관이 자동 수집을 금지해서 넣지 않는다.
+insert into sources (game_id, kind, url, parser_key)
+select g.id, 'site', v.url, v.parser_key
+from (values
+  (1, 'wuwa',        'wuwa',      'https://hw-media-cdn-mingchao.kurogame.com/akiwebsite/website2.0/json/G152/kr/ArticleMenu.json'),
+  (2, 'bluearchive', 'nexon',     'https://forum.nexon.com/api/v1/board/1076/threads?alias=bluearchive&pageNo=1&paginationType=PAGING&pageSize=15&blockSize=5'),
+  (3, 'nikke',       'nikke',     'https://nikke-kr.com/news.html'),
+  (4, 'umamusume',   'daum_cafe', 'https://m.cafe.daum.net/umamusume-kor/ZBhu'),
+  (5, 'epicseven',   'stove',     'https://api.onstove.com/cwms/v3.0/article_group/BOARD/995/article/list?sort_type_code=LATEST&page=1&size=15'),
+  (6, 'epicseven',   'stove',     'https://api.onstove.com/cwms/v3.0/article_group/BOARD/997/article/list?sort_type_code=LATEST&page=1&size=15'),
+  (7, 'epicseven',   'stove',     'https://api.onstove.com/cwms/v3.0/article_group/BOARD/1000/article/list?sort_type_code=LATEST&page=1&size=15')
+) as v(ord, slug, parser_key, url)
+join games g on g.slug = v.slug
+order by v.ord
+on conflict (game_id, url) do nothing;

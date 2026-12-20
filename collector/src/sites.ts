@@ -1,0 +1,105 @@
+import { getJson, HEADERS, htmlToText } from './hoyolab.ts'
+import type { Parser, Post } from './types.ts'
+
+// 게임별 공식 홈페이지·커뮤니티 공지. 대부분 웹 화면이 쓰는 공개 JSON이라 예고 없이 바뀔 수 있다.
+// 네이버 라운지·카페는 약관이 자동 수집을 금지해서 쓰지 않는다 (명일방주·트릭컬은 그래서 소스가 없다).
+const post = (p: Omit<Post, 'version'>, version = p.published_at): Post => ({ ...p, title: htmlToText(p.title), version })
+const iso = (ms: number) => new Date(ms).toISOString()
+
+// 명조: 홈페이지 전체 글 목록(수백 건)을 한 번에 준다. 시각은 한국 시간.
+const wuwaBase = 'https://hw-media-cdn-mingchao.kurogame.com/akiwebsite/website2.0/json/G152/kr'
+export const wuwa: Parser = {
+  list: async (url) =>
+    (await getJson(url)).map((a: { articleId: number; articleTitle: string; startTime: string }) =>
+      post({
+        external_id: String(a.articleId),
+        title: a.articleTitle,
+        url: `https://wutheringwaves.kurogames.com/kr/main/news/detail/${a.articleId}`,
+        published_at: iso(Date.parse(`${a.startTime.replace(' ', 'T')}+09:00`)),
+      }),
+    ),
+  body: async (id) => htmlToText((await getJson(`${wuwaBase}/article/${encodeURIComponent(id)}.json`)).articleContent),
+}
+
+// 블루 아카이브: 넥슨 포럼
+export const nexon: Parser = {
+  list: async (url) =>
+    (await getJson(url)).threads.map((t: { threadId: string; boardId: string; title: string; createDate: number; threadModifyDate: number }) =>
+      post(
+        {
+          external_id: t.threadId,
+          title: t.title,
+          url: `https://forum.nexon.com/bluearchive/board_view?board=${t.boardId}&thread=${t.threadId}`,
+          published_at: iso(t.createDate * 1000),
+        },
+        String(t.threadModifyDate),
+      ),
+    ),
+  body: async (id) => htmlToText((await getJson(`https://forum.nexon.com/api/v1/thread/${encodeURIComponent(id)}`)).content),
+}
+
+// 에픽세븐: 스토브 커뮤니티. update_datetime은 글을 고치지 않아도 바뀌어서 쓰지 않는다 (수정하면 제목에 "(… 수정)"이 붙는다).
+export const stove: Parser = {
+  list: async (url) =>
+    (await getJson(url)).value.list.map((a: { article_id: number; title: string; create_datetime: number }) =>
+      post({
+        external_id: String(a.article_id),
+        title: a.title,
+        url: `https://page.onstove.com/epicseven/kr/view/${a.article_id}`,
+        published_at: iso(a.create_datetime),
+      }),
+    ),
+  body: async (id) => htmlToText((await getJson(`https://api.onstove.com/cwms/v3.0/article?article_id=${encodeURIComponent(id)}`)).value.content),
+}
+
+// 니케: 공식 홈페이지 공지사항 (라벨 309/892)
+const nikkeApi = (method: string, body: object) =>
+  getJson(`https://na-community.playerinfinite.com/api/gpts.information_feeds_svr.InformationFeedsSvr/${method}`, {
+    method: 'POST',
+    headers: { ...HEADERS, 'content-type': 'application/json;charset=utf-8', 'x-areaid': 'na', 'x-gameid': '16', 'x-language': 'ko', 'x-source': 'pc_web' },
+    body: JSON.stringify({ language: ['ko'], gameid: '16', ...body }),
+  })
+export const nikke: Parser = {
+  list: async () =>
+    (await nikkeApi('GetContentByLabel', { offset: 0, get_num: 15, ext_info_type_list: [0, 1, 2], primary_label_id: 309, secondary_label_id: 892 })).data.info_content.map(
+      (a: { content_id: string; title: string; pub_timestamp: string }) =>
+        post({
+          external_id: a.content_id,
+          title: a.title,
+          url: `https://nikke-kr.com/newsdetail.html?content_id=${a.content_id}`,
+          published_at: iso(Number(a.pub_timestamp) * 1000),
+        }),
+    ),
+  body: async (id) => htmlToText((await nikkeApi('GetContentInfoById', { content_id: id })).data.content),
+}
+
+// 우마무스메: 다음 공식 카페의 운영자 전용 게시판. 목록은 페이지 안 스크립트의 articles.push({...})에 있다.
+const getHtml = async (url: string) => {
+  const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(10_000) })
+  if (!res.ok) throw new Error(`${res.status}: ${url}`)
+  return res.text()
+}
+// "26.12.16" = 날짜만, 오늘 글은 "14:05"나 "3분 전"
+export const cafeDate = (s: string, now = Date.now()) => {
+  const m = s.match(/^(\d\d)\.(\d\d)\.(\d\d)$/)
+  return m ? iso(Date.parse(`20${m[1]}-${m[2]}-${m[3]}T12:00:00+09:00`)) : iso(now)
+}
+export const parseCafeList = (html: string, now?: number): Post[] =>
+  [...html.matchAll(/articles\.push\(\{\s*dataid: (\d+),\s*fldid: "(\w+)",\s*title: ("(?:[^"\\]|\\.)*")[\s\S]*?articleElapsedTime: "([^"]*)"/g)].map(([, id, board, title, time]) =>
+    post({ external_id: `${board}/${id}`, title: JSON.parse(title), url: `https://cafe.daum.net/umamusume-kor/${board}/${id}`, published_at: cafeDate(time, now) }, ''),
+  )
+// 본문 뒤의 댓글은 이용자가 쓴 글이라 잘라낸다
+export const parseCafeBody = (html: string) => {
+  const from = html.indexOf('id="article"')
+  const to = html.indexOf('다음검색', from)
+  if (from < 0 || to < 0) throw new Error('다음 카페 본문 위치를 찾지 못함')
+  return htmlToText(html.slice(html.indexOf('>', from) + 1, to))
+}
+export const daumCafe: Parser = {
+  list: async (url) => {
+    const posts = parseCafeList(await getHtml(url))
+    if (!posts.length) throw new Error('다음 카페 글 목록을 찾지 못함')
+    return posts
+  },
+  body: async (id) => parseCafeBody(await getHtml(`https://m.cafe.daum.net/umamusume-kor/${id}`)),
+}

@@ -20,7 +20,8 @@ export async function dueSources(db: SupabaseClient, now = Date.now()): Promise<
     await db
       .from('sources')
       .select('id, game_id, kind, url, parser_key, interval_min, last_success_at, games!inner(name, timezone, is_active)')
-      .eq('games.is_active', true),
+      .eq('games.is_active', true)
+      .order('id'), // 점검 공지 소스를 먼저 등록해 두면 뒤 소스의 "점검 후 ~" 시작을 채울 수 있다
     'sources 조회',
   ) as unknown as (Source & { interval_min: number; last_success_at: string | null; games: { name: string; timezone: string } })[]
   return rows
@@ -63,7 +64,7 @@ export async function seenPost(db: SupabaseClient, sourceId: number, externalId:
   return r?.content_hash as string | undefined
 }
 
-// 같은 게임·종류·제목의 최근 일정이 있으면 기간을 고치고 version을 올림, 없으면 새로 추가
+// 같은 게임·종류·제목(점검은 공지마다 제목이 달라 시작 시각)의 최근 일정이 있으면 기간을 고치고 version을 올림, 없으면 새로 추가
 export async function saveEvent(
   db: SupabaseClient,
   e: Extracted & { game_id: number; raw_post_id: number; source_url: string; status: 'published' | 'draft' },
@@ -74,8 +75,9 @@ export async function saveEvent(
       .select('id, version, status')
       .eq('game_id', e.game_id)
       .eq('type', e.type)
-      .eq('title', e.title)
+      .eq(e.type === 'maintenance' ? 'start_at' : 'title', e.type === 'maintenance' ? e.start_at : e.title)
       .gte('end_at', new Date(Date.now() - 30 * 864e5).toISOString())
+      .limit(1)
       .maybeSingle(),
     'events 조회',
   )
@@ -103,6 +105,7 @@ export async function recentMaintenances(db: SupabaseClient, gameId: number) {
       .select('end_at')
       .eq('game_id', gameId)
       .eq('type', 'maintenance')
+      .eq('status', 'published')
       .gte('end_at', new Date(Date.now() - 60 * 864e5).toISOString()),
     'events 조회',
   ) as { end_at: string }[]

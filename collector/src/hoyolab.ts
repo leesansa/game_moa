@@ -2,12 +2,16 @@ import type { Post } from './types.ts'
 
 // HoYoLAB 공지(type=1) 목록과 본문. 공식 API가 아니라 HoYoLAB 웹이 쓰는 공개 JSON이라 예고 없이 바뀔 수 있다.
 // 목록 URL 예: https://bbs-api-os.hoyolab.com/community/post/wapi/getNewsList?gids=2&page_size=15&type=1
-const HEADERS = { 'user-agent': 'game-moa-collector/0.1 (+https://github.com/leesansa/game_moa)', 'x-rpc-language': 'ko-kr' }
+export const HEADERS = { 'user-agent': 'game-moa-collector/0.1 (+https://github.com/leesansa/game_moa)', 'x-rpc-language': 'ko-kr' }
 
-async function getJson(url: string) {
-  const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(10_000) })
-  if (!res.ok) throw new Error(`HoYoLAB ${res.status}: ${url}`)
-  const j = await res.json()
+export async function getJson(url: string, init?: RequestInit) {
+  const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(10_000), ...init })
+  if (!res.ok) throw new Error(`${res.status}: ${url}`)
+  return res.json()
+}
+
+async function hoyoJson(url: string) {
+  const j = await getJson(url)
   if (j.retcode !== 0) throw new Error(`HoYoLAB retcode ${j.retcode}: ${j.message}`)
   return j.data
 }
@@ -15,7 +19,7 @@ async function getJson(url: string) {
 type RawPost = { post_id: string; subject: string; created_at: number; last_modify_time: number; content: string }
 
 export async function listPosts(listUrl: string): Promise<Post[]> {
-  const data = await getJson(listUrl)
+  const data = await hoyoJson(listUrl)
   return data.list.map(({ post: p }: { post: RawPost }) => ({
     external_id: p.post_id,
     title: p.subject.trim(),
@@ -26,7 +30,7 @@ export async function listPosts(listUrl: string): Promise<Post[]> {
 }
 
 export async function postBody(postId: string): Promise<string> {
-  const data = await getJson(`https://bbs-api-os.hoyolab.com/community/post/wapi/getPostFull?post_id=${encodeURIComponent(postId)}`)
+  const data = await hoyoJson(`https://bbs-api-os.hoyolab.com/community/post/wapi/getPostFull?post_id=${encodeURIComponent(postId)}`)
   const p = data.post.post
   // 다국어 공지는 content에 언어 코드('ko-kr')만 있고 본문은 structured_content(Quill delta JSON)에 있다
   if (p.structured_content) {

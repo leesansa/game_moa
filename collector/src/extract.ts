@@ -6,13 +6,13 @@ import { z } from 'zod'
 import { EVENT_TYPES, type EventType, type Extracted } from './types.ts'
 
 // 1단계: 제목으로 일정이 들어 있을 만한 공지만 고른다 (기획서 6장 5단계)
-const INCLUDE = /픽업|워프|기원|조달|모집|업데이트|점검|이벤트|방송|쿠폰|교환 ?코드|버전/
-const EXCLUDE = /오류|피싱|주의|호환성|당첨|발표|정책|약관|개인정보|보상 지급|상점/
+const INCLUDE = /픽업|워프|기원|조달|모집|업데이트|점검|이벤트|방송|쿠폰|교환 ?코드|버전|튜닝|뽑기/
+const EXCLUDE = /오류|피싱|주의|호환성|당첨|발표|정책|약관|개인정보|보상 지급|상점|문제점|개선사항|설문|런처/
 export const isScheduleTitle = (title: string) => INCLUDE.test(title) && !EXCLUDE.test(title)
 
 const typeFromTitle = (title: string): EventType =>
   /점검/.test(title) ? 'maintenance'
-  : /픽업|워프|기원|조달|모집/.test(title) ? 'banner'
+  : /픽업|워프|기원|조달|모집|튜닝|뽑기/.test(title) ? 'banner'
   : /방송/.test(title) ? 'broadcast'
   : /쿠폰|교환 ?코드/.test(title) ? 'coupon'
   : /업데이트|버전/.test(title) ? 'update'
@@ -26,30 +26,55 @@ export const offsetOf = (timeZone: string, at = new Date()) => {
   return name === 'GMT' ? '+00:00' : name.slice(3)
 }
 
-// 본문의 "2026/12/16 11:00(KST)"를 "2026-12-16T11:00:00+09:00"으로 바꾼다.
-// 공지마다 KST·한국 시간·UTC+8·서버 시간이 섞여 있고 LLM이 이를 자주 틀려서 코드로 확정한다.
-// 표기가 없으면 "~" 뒤쪽 시각의 표기를, 그것도 없으면 서버 시간을 따른다.
-const LABEL = String.raw`\s*\(?\s*(KST|한국 시간|UTC\+\d{1,2}|서버 시간)\s*\)?`
-const DT = String.raw`(\d{4})[/.\-](\d{1,2})[/.\-](\d{1,2})\.?\s*([01]?\d|2[0-3]):(\d{2})`
-const STAMP = new RegExp(`${DT}(?:${LABEL})?(?=(?:\\s*~\\s*${DT.replace(/\((?!\?)/g, '(?:')}${LABEL})?)`, 'g')
+// 본문의 "2026/12/16 11:00(KST)", "12월 22일(화) 오전 10시 59분", "12/17(목) 12:00"을 "2026-12-16T11:00:00+09:00"으로 바꾼다.
+// 공지마다 표기와 시간대가 섞여 있고 LLM이 이를 자주 틀려서 코드로 확정한다.
+// 시간대 표기가 없으면 "~" 뒤쪽 시각의 표기를, 그것도 없으면 서버 시간을 따른다. 연도가 없으면 게시일에 가장 가까운 해를 쓴다.
+const LABEL = String.raw`(?:\s*\(?\s*(KST|한국 ?시간|UTC\+\d{1,2}|서버 ?시간)(?: ?기준)?\s*\)?)?`
+const DATE = String.raw`(?:(\d{4})(?:\s*년\s*|[/.\-]))?(?<![\d.])(\d{1,2})(?:\s*월\s*|[/.\-])(\d{1,2})(?:\s*일|\.)?\s*(?:\(\s*[월화수목금토일]\s*\))?`
+const TIME = String.raw`(오전|새벽|오후|낮)?\s*(\d{1,2})(?:\s*시(?:\s*(\d{1,2})\s*분)?|:(\d{2})(?::\d{2})?)(?!\d)`
+// 날짜 없이 "~ 오후 3시"만 있으면 앞 시각과 같은 날
+const STAMP = new RegExp(`(?:${DATE}\\s*|(?<=[~～]\\s*))${TIME}${LABEL}`, 'g')
 
-export const normalizeTimes = (body: string, serverOffset: string) =>
-  body.replace(STAMP, (_, y, m, d, h, mi, own, next) => {
-    const label: string = own ?? next ?? ''
-    const tz = /KST|한국/.test(label) ? '+09:00' : label.startsWith('UTC') ? `+${label.slice(4).padStart(2, '0')}:00` : serverOffset
-    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}T${h.padStart(2, '0')}:${mi}:00${tz}`
+export const normalizeTimes = (body: string, serverOffset: string, publishedAt: string) => {
+  const pub = Date.parse(publishedAt)
+  const pad = (s: string | number) => String(s).padStart(2, '0')
+  let day = ''
+  let prevEnd = -1
+  const found = [...body.matchAll(STAMP)].flatMap((m) => {
+    const [all, y, mo, d, ampm, h, min1, min2, label] = m
+    const gap = body.slice(prevEnd, m.index)
+    prevEnd = m.index + all.length
+    if (mo) {
+      const year = y ?? [-1, 0, 1].map((n) => new Date(pub).getUTCFullYear() + n)
+        .reduce((p, c) => (Math.abs(Date.UTC(c, +mo - 1, +d) - pub) < Math.abs(Date.UTC(p, +mo - 1, +d) - pub) ? c : p))
+      day = `${year}-${pad(mo)}-${pad(d)}`
+    } else if (!/^\s*[~～]\s*$/.test(gap)) return []
+    const hour = ampm === '오후' || ampm === '낮' ? (+h % 12) + 12 : ampm ? +h % 12 : +h
+    if (hour > 23 || Number.isNaN(Date.parse(day))) return []
+    return [{ at: m.index, end: prevEnd, text: `${day}T${pad(hour)}:${min1 ? pad(min1) : min2 ?? '00'}:00`, label: label ?? '' }]
   })
+  let out = ''
+  let pos = 0
+  found.forEach((f, i) => {
+    const next = found[i + 1]
+    const label = f.label || (next && /^\s*[~～]\s*$/.test(body.slice(f.end, next.at)) ? next.label : '')
+    const tz = /KST|한국/.test(label) ? '+09:00' : label.startsWith('UTC') ? `+${pad(label.slice(4))}:00` : serverOffset
+    out += body.slice(pos, f.at) + f.text + tz
+    pos = f.end
+  })
+  return out + body.slice(pos)
+}
 
 // 공지마다 「별빛」 이벤트 / 별빛 이벤트 설명 / 별빛으로 달리 적어 같은 일정이 중복되지 않게 제목을 맞춘다
-export const cleanTitle = (t: string) => t.replace(/[「」『』]/g, '').replace(/\s*이벤트(\s*설명)?\s*$/, '').trim() || t
+export const cleanTitle = (t: string) => t.replace(/[「」『』]|\[복각\]\s*/g, '').replace(/\s*이벤트(\s*설명)?\s*$/, '').trim() || t
 
 // 2단계 (API 키가 없을 때): "시각 ~ 시각" 형태만 찾는다.
 // 신뢰도를 낮게 줘서 사람이 확인하기 전에는 게시되지 않게 한다.
 const ISO = String.raw`(\d{4}-\d\d-\d\dT\d\d:\d\d:00\+\d\d:\d\d)`
 const RANGE = new RegExp(`${ISO}[^~\n]{0,20}~\\s*${ISO}`, 'g')
 
-export function extractByRules(title: string, body: string, serverOffset: string): Extracted[] {
-  return [...normalizeTimes(body, serverOffset).matchAll(RANGE)].map(([, start_at, end_at]) => ({
+export function extractByRules(title: string, body: string, serverOffset: string, publishedAt: string): Extracted[] {
+  return [...normalizeTimes(body, serverOffset, publishedAt).matchAll(RANGE)].map(([, start_at, end_at]) => ({
     type: typeFromTitle(title),
     title: cleanTitle(title).slice(0, 60),
     start_at,
@@ -82,24 +107,29 @@ const SYSTEM = `너는 한국어 게임 공지에서 게임 안 일정을 뽑아
 - start_at, end_at은 시간대 오프셋을 붙인 ISO 8601이다 (예: 2026-12-22T15:00:00+08:00). 본문의 시각은 이미 이 형식으로 바꿔 두었으니 오프셋까지 그대로 옮긴다.
 - 시작이 "업데이트 후", "점검 후"처럼 정확한 시각이 없으면 그 업데이트 날짜의 00:00(서버 시간)을 넣고 start_after_update를 true로 한다. 업데이트 날짜가 본문에 없으면 추측하지 말고 게시일의 00:00을 넣는다.
 - 연도가 없으면 공지 게시일 기준으로 가장 가까운 해를 쓴다.
+- 종료 시각이 없는 상시 콘텐츠, 유료 상품·패키지·코스튬의 판매와 재판매, 커뮤니티·SNS 이벤트, 오프라인 행사는 뽑지 않는다.
+- 보상 수령·우편 보관·교환 기간, 아이템 사용 기한, "○○ 종료" 예고도 따로 뽑지 않는다.
+- 서버마다 시간이 다르면 한국 서버 일정만 뽑는다.
 - confidence는 0~1이다. 날짜와 시각이 본문에 그대로 적혀 있으면 0.9 이상, 추측이 들어가면 0.7 이하로 한다.
 - 일정이 없으면 events를 빈 배열로 둔다. 본문에 없는 일정을 지어내지 않는다.`
 
 // 제목을 맞추고, 본문에 없는 시각을 쓴 일정은 신뢰도를 낮춰 자동 게시를 막는다 (모델이 매긴 신뢰도는 추측이어도 높다).
 // 점검 종료는 "예상 소요 시간 5시간"으로 계산한 값이라 시작만 확인한다.
-export const clean = (items: Extracted[], i: Pick<ExtractInput, 'body' | 'serverOffset'>): Extracted[] => {
-  const inBody = new Set(Array.from(normalizeTimes(i.body, i.serverOffset).matchAll(new RegExp(ISO, 'g')), (m) => Date.parse(m[1])))
+export const clean = (items: Extracted[], i: Pick<ExtractInput, 'body' | 'serverOffset' | 'publishedAt'>): Extracted[] => {
+  const inBody = new Set(Array.from(normalizeTimes(i.body, i.serverOffset, i.publishedAt).matchAll(new RegExp(ISO, 'g')), (m) => Date.parse(m[1])))
   const has = (t: string) => inBody.has(Date.parse(t))
   return items.map((e) => {
     const known = (e.start_after_update || has(e.start_at)) && (e.type === 'maintenance' || has(e.end_at))
-    return { ...e, title: cleanTitle(e.title), confidence: known ? e.confidence : Math.min(e.confidence, 0.5) }
+    const [, mo, d] = e.start_at.slice(0, 10).split('-').map(Number)
+    const update_day_known = e.start_after_update && new RegExp(`(?<!\\d)0?${mo}\\s*(?:월|/)\\s*0?${d}(?!\\d)[^\\n~]{0,40}후`).test(i.body)
+    return { ...e, title: cleanTitle(e.title), update_day_known, confidence: known ? e.confidence : Math.min(e.confidence, 0.5) }
   })
 }
 
 export type ExtractInput = { game: string; title: string; body: string; publishedAt: string; serverOffset: string }
 
 const userText = (i: ExtractInput) =>
-  `게임: ${i.game}\n서버 시간대: UTC${i.serverOffset}\n게시일: ${i.publishedAt}\n제목: ${i.title}\n\n본문:\n${normalizeTimes(i.body, i.serverOffset)}`
+  `게임: ${i.game}\n서버 시간대: UTC${i.serverOffset}\n게시일: ${i.publishedAt}\n제목: ${i.title}\n\n본문:\n${normalizeTimes(i.body, i.serverOffset, i.publishedAt)}`
 
 let client: Anthropic | undefined
 
