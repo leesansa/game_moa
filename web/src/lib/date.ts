@@ -11,11 +11,16 @@ export const addDays = (ymd: string, n: number) => new Date(Date.parse(ymd) + n 
 export const dayDiff = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY)
 export const kstMidnight = (ymd: string) => `${ymd}T00:00:00+09:00`
 
-// 그 날짜가 든 주의 월요일
-export const mondayOf = (ymd: string) => addDays(ymd, -((new Date(Date.parse(ymd)).getUTCDay() + 6) % 7))
+// 월요일 0 ~ 일요일 6
+export const weekday = (ymd: string) => (new Date(ymd).getUTCDay() + 6) % 7
+// 그 날짜가 든 달의 1일
+export const monthOf = (ymd: string) => `${ymd.slice(0, 7)}-01`
+// 1일에서 n달 뒤의 1일
+export const addMonths = (first: string, n: number) => new Date(Date.UTC(Number(first.slice(0, 4)), Number(first.slice(5, 7)) - 1 + n)).toISOString().slice(0, 10)
 
+// 주소창의 값도 검사한다. 2000년대만 받아 엉뚱한 연도로 달력이 커지지 않게 한다
 export const isYmd = (s: unknown): s is string =>
-  typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s))
+  typeof s === 'string' && /^20\d{2}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s))
 
 // '12.03'
 export const md = (ymd: string) => `${Number(ymd.slice(5, 7))}.${ymd.slice(8)}`

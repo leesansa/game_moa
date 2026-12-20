@@ -1,4 +1,4 @@
-import { Suspense } from 'react'
+import { Suspense, ViewTransition } from 'react'
 import Link from 'next/link'
 import { connection } from 'next/server'
 import { CalendarView } from '@/components/CalendarView'
@@ -8,10 +8,12 @@ import { ScheduleFilters } from '@/components/ScheduleFilters'
 import { ViewIcon } from '@/components/ScheduleUI'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { eventState, groupEvents } from '@/components/schedule'
-import { addDays, isYmd, md, mondayOf, requestTime, todayKst } from '@/lib/date'
+import { addDays, addMonths, dayDiff, isYmd, monthOf, requestTime, todayKst } from '@/lib/date'
 import { getBoardData } from '@/lib/events'
+import type { GameEvent } from '@/lib/types'
 
-const DAYS = 35
+// 달을 넘기는 방향으로 일정 영역을 민다 (애니메이션은 globals.css)
+const SLIDE = { 'month-next': 'month-next', 'month-prev': 'month-prev', default: 'none' }
 const arrow = 'inline-flex size-11 items-center justify-center rounded-full border border-line bg-surface text-lg font-bold hover:border-accent hover:text-accent'
 type Params = { [key: string]: string | string[] | undefined }
 
@@ -51,16 +53,20 @@ async function Board({ searchParams }: { searchParams: Promise<Params> }) {
   const now = requestTime()
   const today = todayKst(now)
   const fromParam = one('from')
-  const from = mondayOf(isYmd(fromParam) ? fromParam : today)
-  const to = addDays(from, DAYS - 1)
+  const from = monthOf(isYmd(fromParam) ? fromParam : today)
+  const days = dayDiff(from, addMonths(from, 1))
+  const to = addDays(from, days - 1)
   const view = one('view') === 'calendar' || one('view') === 'list' ? one('view') : undefined
   const pickedGames = list('games')
   const pickedTypes = list('types')
-  const { games, events } = await getBoardData(from, to)
+  // 다른 달을 보고 있어도 '진행 중'과 '마감 일정'은 오늘 기준으로 보여 준다
+  const [{ games, events }, current] = await Promise.all([getBoardData(from, to), getBoardData(today, today)])
   const shownGames = pickedGames.length ? games.filter(game => pickedGames.includes(game.slug)) : games
   const shownIds = new Set(shownGames.map(game => game.id))
-  const shown = events.filter(event => shownIds.has(event.game_id) && (!pickedTypes.length || pickedTypes.includes(event.type)))
-  const { ongoing, upcoming } = groupEvents(shown, now)
+  const picked = (event: GameEvent) => shownIds.has(event.game_id) && (!pickedTypes.length || pickedTypes.includes(event.type))
+  const shown = events.filter(picked)
+  const { ongoing } = groupEvents(current.events.filter(picked), now)
+  const { upcoming } = groupEvents(shown, now)
   const urgent = ongoing.filter(event => eventState(event, now).urgent)
   const isSample = !process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
   const todayText = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'long' }).format(now)
@@ -87,7 +93,7 @@ async function Board({ searchParams }: { searchParams: Promise<Params> }) {
           <p className="mt-2 text-sm text-white/85 sm:text-base">서브컬쳐 게임 일정 모아보기 · 한국 시간 기준</p>
         </div>
         <dl className="grid w-full grid-cols-3 gap-2 text-center sm:w-auto sm:gap-3">
-          {([['진행 중', ongoing.length], ['24시간 내 종료', urgent.length], ['예정', upcoming.length]] as const).map(([name, count]) => <div key={name} className="rounded-xl bg-white/15 px-2 py-3 sm:min-w-32 sm:px-4">
+          {([['진행 중', ongoing.length], ['24시간 내 종료', urgent.length], [`${Number(from.slice(5, 7))}월 예정`, upcoming.length]] as const).map(([name, count]) => <div key={name} className="rounded-xl bg-white/15 px-2 py-3 sm:min-w-32 sm:px-4">
             <dt className="text-[13px] font-semibold sm:text-sm">{name}</dt><dd className="mt-1 text-3xl font-extrabold tabular-nums">{count}</dd>
           </div>)}
         </dl>
@@ -98,21 +104,23 @@ async function Board({ searchParams }: { searchParams: Promise<Params> }) {
         <ScheduleFilters games={games} pickedGames={pickedGames} pickedTypes={pickedTypes} href={href} />
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
           <div className="flex items-center gap-2">
-            <Link scroll={false} href={href({ from: addDays(from, -7) })} aria-label="이전 주" className={arrow}>←</Link>
-            <Link scroll={false} href={href({ from: undefined })} className="inline-flex min-h-11 items-center rounded-full bg-accent px-6 text-base font-bold text-paper hover:opacity-90">오늘</Link>
-            <Link scroll={false} href={href({ from: addDays(from, 7) })} aria-label="다음 주" className={arrow}>→</Link>
+            <Link scroll={false} href={href({ from: addMonths(from, -1) })} transitionTypes={['month-prev']} aria-label="이전 달" className={arrow}>←</Link>
+            <Link scroll={false} href={href({ from: undefined })} transitionTypes={from === monthOf(today) ? undefined : [from < today ? 'month-next' : 'month-prev']} className="inline-flex min-h-11 items-center rounded-full bg-accent px-6 text-base font-bold text-paper hover:opacity-90">오늘</Link>
+            <Link scroll={false} href={href({ from: addMonths(from, 1) })} transitionTypes={['month-next']} aria-label="다음 달" className={arrow}>→</Link>
           </div>
-          <p className="text-xl font-bold tabular-nums sm:flex-1 sm:text-2xl">{from.slice(0, 4)}. {md(from)} <span className="text-muted">–</span> {from.slice(0, 4) !== to.slice(0, 4) && `${to.slice(0, 4)}. `}{md(to)}</p>
+          <p className="text-xl font-bold tabular-nums sm:flex-1 sm:text-2xl">{from.slice(0, 4)}년 {Number(from.slice(5, 7))}월</p>
           {view ? tabs(view) : <>{tabs('calendar', 'max-md:hidden')}{tabs('list', 'md:hidden')}</>}
         </div>
       </div>
 
       <div className="grid items-start gap-7 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <ViewTransition key={from} name="month" share={SLIDE} default="none">
         <div className="min-w-0">
-          {view !== 'list' && <div className={view ? '' : 'max-md:hidden'}><CalendarView from={from} days={DAYS} today={today} now={now} games={shownGames} events={shown} /></div>}
+          {view !== 'list' && <div className={view ? '' : 'max-md:hidden'}><CalendarView from={from} days={days} today={today} now={now} games={shownGames} events={shown} /></div>}
           {view !== 'calendar' && <div className={view ? '' : 'md:hidden'}><ListView games={shownGames} events={shown} now={now} /></div>}
         </div>
-        <DeadlinePanel games={games} events={groupEvents(events, now).ongoing} now={now} />
+        </ViewTransition>
+        <DeadlinePanel games={games} events={groupEvents(current.events, now).ongoing} now={now} />
       </div>
     </div>
   )

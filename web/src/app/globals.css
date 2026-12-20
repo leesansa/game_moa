@@ -26,3 +26,17 @@
   }
   ::selection { @apply bg-accent text-paper; }
 }
+
+/* 달을 넘기면 이전 달이 밀려 나가고 새 달이 따라 들어온다. 움직임 줄이기를 켠 기기에서는 바로 바뀐다 */
+::view-transition { pointer-events: none; }
+::view-transition-group(.month-next), ::view-transition-group(.month-prev) { overflow: clip; animation-duration: 450ms; }
+::view-transition-old(.month-next), ::view-transition-old(.month-prev) { animation: 450ms cubic-bezier(.3, 0, .1, 1) both month-out; }
+::view-transition-new(.month-next), ::view-transition-new(.month-prev) { animation: 450ms cubic-bezier(.3, 0, .1, 1) both month-in; }
+::view-transition-image-pair(.month-next) { --slide: 100%; }
+::view-transition-image-pair(.month-prev) { --slide: -100%; }
+@keyframes month-in { from { translate: var(--slide); } }
+@keyframes month-out { to { translate: calc(var(--slide) * -1); } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  ::view-transition-old(*) { display: none; }
+}
