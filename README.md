@@ -1,82 +1,370 @@
-# 게임 모아
+<h1 align="center">게임 모아</h1>
 
-주요 서브컬쳐 게임(한국 서버)의 업데이트·픽업·이벤트·점검·방송 일정을 공식 채널에서 매일 모아 한 달력에 보여 주는 개인 포트폴리오 프로젝트입니다.
+<h3 align="center">게임사 공지를 매일 읽어 픽업 · 이벤트 · 점검 일정을 뽑아내고, 한 달력에 모아 보여 주는 서비스</h3>
 
-## 폴더
+<p align="center">
+  <a href="https://game-moa-phi.vercel.app">서비스 바로가기 (game-moa-phi.vercel.app)</a>
+  <br>
+  2026.11.28 ~ 12.20, 개인 프로젝트
+</p>
 
-| 폴더 | 내용 |
+---
+
+## 어떤 서비스인가요?
+
+서브컬쳐 게임을 여러 개 하면 픽업이 언제 끝나는지 보려고 게임마다 공지를 찾아다녀야 합니다. 공지는 길고, 날짜를 적는 방식도 게임사마다 다릅니다.
+게임 모아는 **공식 채널의 공지를 하루에 한 번 자동으로 읽고, 긴 글 속의 일정만 뽑아 DB에 쌓는** 서비스입니다. 사이트는 그 결과를 달력과 목록으로 보여 줍니다.
+
+<p align="center">
+  <img src="docs/images/calendar-desktop.jpg" width="640" alt="게임별 일정 막대와 마감 가까운 일정을 보여 주는 데스크톱 달력 화면">
+  <img src="docs/images/list-mobile.jpg" width="180" alt="종료가 가까운 순서로 일정을 보여 주는 휴대폰 목록 화면">
+</p>
+
+이 문서는 화면보다 **백엔드(수집기 · DB · 권한)와 일정을 뽑는 로직**을 중심으로 설명합니다.
+
+> [!NOTE]
+> 비공식 팬 사이트입니다. 각 게임의 권리는 해당 게임사에 있습니다. 공지 본문과 이미지는 사이트에 옮겨 싣지 않고, 일정과 원문 링크만 보여 줍니다.
+
+---
+
+## 기술 스택
+
+| 구분 | 사용한 기술 |
 | --- | --- |
-| `web/` | Next.js(App Router, TypeScript, Tailwind) 사이트 |
-| `supabase/` | DB 스키마(`migrations/`)와 게임 목록·예시 일정(`seed.sql`) |
-| `collector/` | 공식 채널을 수집해 일정을 추출·저장하는 스크립트 (GitHub Actions로 실행) |
+| **언어** | <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript"> <img src="https://img.shields.io/badge/SQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="SQL"> |
+| **수집기** | <img src="https://img.shields.io/badge/Node.js_24-5FA04E?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 24"> <img src="https://img.shields.io/badge/Gemini_API-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white" alt="Gemini API"> <img src="https://img.shields.io/badge/Zod-408AFF?style=for-the-badge&logo=zod&logoColor=white" alt="Zod"> |
+| **DB · 인증** | <img src="https://img.shields.io/badge/Supabase-3FCF8E?style=for-the-badge&logo=supabase&logoColor=white" alt="Supabase"> <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL"> |
+| **사이트** | <img src="https://img.shields.io/badge/Next.js_16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 16"> <img src="https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS"> |
+| **자동화 · 배포** | <img src="https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions"> <img src="https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Vercel"> |
+| **AI 도구** | <img src="https://img.shields.io/badge/Claude-D97757?style=for-the-badge&logo=claude&logoColor=white" alt="Claude"> <img src="https://img.shields.io/badge/GPT_(Codex)-412991?style=for-the-badge" alt="GPT (Codex)"> |
 
-## 실행
+수집기는 프레임워크 없이 Node.js로 돌립니다. Node 24가 TypeScript 파일을 바로 실행하고 테스트 도구도 내장하고 있어서, 빌드 과정이 따로 없습니다.
+AI 도구는 설계 정리와 코드 작성 · 검토(Claude), 달력 · 목록 화면 디자인(GPT)에 사용했습니다.
 
-```bash
-cd web
-npm install
-npm run dev      # http://localhost:3000
-npm test         # 날짜 계산 테스트
+---
+
+## 구조 흐름
+
+<p align="center">
+  <b>공식 채널</b> &nbsp;➜&nbsp; <b>수집기</b> (GitHub Actions) &nbsp;➜&nbsp; <b>DB</b> (Supabase) &nbsp;➜&nbsp; <b>사이트</b> (Vercel)
+</p>
+
+```mermaid
+flowchart LR
+  CRON[GitHub Actions<br/>3시간마다]
+  SRC[공식 채널 8개 게임<br/>HoYoLAB · 넥슨 포럼 · 스토브<br/>니케 · 명조 홈페이지 · 다음 카페]
+
+  subgraph COL[수집기 collector]
+    PARSE[소스별 파서<br/>목록 · 본문을 한 형태로]
+    TIME[시각 변환<br/>KST · UTC+8 → ISO 8601]
+    LLM[Gemini<br/>본문 → 일정 JSON]
+    CHECK[검증]
+  end
+
+  DB[(Supabase Postgres<br/>raw_posts · events)]
+  WEB[Next.js 사이트<br/>1시간 캐시]
+  ADMIN[관리자 화면]
+
+  CRON --> PARSE
+  SRC --> PARSE --> TIME --> LLM --> CHECK
+  CHECK -- 통과: published --> DB
+  CHECK -- 불확실: draft --> DB
+  DB -- published만 --> WEB
+  DB <-- 로그인 + RLS --> ADMIN
 ```
 
-`web/.env.local`에 Supabase 값을 넣으면 DB에서 읽고, 없으면 예시 데이터로 화면만 보여 줍니다(`web/.env.example` 참고).
+수집기와 사이트는 서로 부르지 않고 **DB만 함께 씁니다.** 수집이 멈춰도 사이트는 쌓인 일정을 계속 보여 주고, 사이트를 고쳐 배포해도 수집에는 영향이 없습니다.
 
-## Supabase 준비
+---
 
-1. Supabase에서 새 프로젝트를 만든다.
-2. SQL Editor에서 `supabase/migrations/`의 `0001_init.sql`, `0002_grants.sql`, `0003_admin.sql`과 `supabase/seed.sql`을 차례로 실행한다.
-3. Project Settings → API의 URL과 publishable key를 `web/.env.local`에 넣는다.
+## 수집기가 한 번 도는 과정
 
-## 수집기
+[`collector/src/main.ts`](collector/src/main.ts)가 아래 순서로 실행합니다.
+
+1. **차례가 된 채널 고르기**: 마지막 성공 뒤 하루가 지난 채널만 고릅니다.
+2. **새 글 찾기**: 목록에서 제목과 수정 표시의 해시를 비교해, 처음 보거나 바뀐 글만 남깁니다.
+3. **일정 공지 고르기**: 제목 키워드로 거릅니다. 일정이 아닌 글은 본문을 요청하지 않습니다.
+4. **시각 변환**: 본문의 날짜 표기를 시간대가 붙은 ISO 8601로 바꿉니다.
+5. **일정 추출**: LLM이 본문을 읽고 정해진 JSON으로 돌려줍니다. 실패하면 정규식 규칙으로 뽑습니다.
+6. **시작 시각 채우기**: "점검 후 ~"로 시작하는 일정은 그날 점검이 끝나는 시각으로 채웁니다.
+7. **검증**: 통과하면 바로 게시하고, 불확실하면 숨겨 둡니다.
+8. **저장과 정리**: 이미 있는 일정이면 고치고, 보관 기간이 지난 데이터는 지웁니다.
+
+채널 하나가 실패해도 나머지는 계속 수집합니다. 같은 채널이 3번 연속 실패하면 디스코드로 알릴 수 있습니다(웹훅을 등록했을 때).
+
+---
+
+## 핵심 로직
+
+실제 코드에서 중요한 부분만 잘라 왔고, `// …`는 생략한 부분입니다.
+
+### 1. 채널마다 다른 공지를 한 형태로
+
+[`collector/src/sites.ts`](collector/src/sites.ts) · [`hoyolab.ts`](collector/src/hoyolab.ts): 채널마다 응답 모양이 전부 다릅니다. 파서는 **목록과 본문, 두 함수만** 맞추면 되고, 그 뒤의 과정은 모든 게임이 같습니다.
+
+```ts
+export type Parser = { list: (url: string) => Promise<Post[]>; body: (id: string) => Promise<string> }
+
+const PARSERS: Record<string, Parser> = { hoyolab: { list: listPosts, body: postBody }, wuwa, nexon, stove, nikke, daum_cafe: daumCafe }
+```
+
+| 게임 | 채널 | 파서 |
+| --- | --- | --- |
+| 원신, 붕괴: 스타레일, 젠레스 존 제로 | HoYoLAB 공지 | `hoyolab` |
+| 명조: 워더링 웨이브 | 공식 홈페이지 공지 | `wuwa` |
+| 블루 아카이브 | 넥슨 포럼 업데이트 · 점검 게시판 | `nexon` |
+| 승리의 여신: 니케 | 공식 홈페이지 공지사항 | `nikke` |
+| 우마무스메 | 다음 공식 카페 업데이트 게시판 | `daum_cafe` |
+| 에픽세븐 | 스토브 공지 · 업데이트 · 이벤트 게시판 | `stove` |
+| 명일방주, 트릭컬 리바이브 | 없음 (아래 [수집 범위](#기술적으로-고민한-점) 참고) | - |
+
+### 2. 시각은 LLM에 맡기지 않고 코드로 확정
+
+[`collector/src/extract.ts`](collector/src/extract.ts)의 `normalizeTimes`: 처음에는 LLM에게 날짜 해석까지 맡겼는데, `(KST)`라고 적힌 시각을 서버 시간(UTC+8)으로 읽어 **1시간씩 틀리는 일**이 있었습니다. 그래서 LLM에 넘기기 전에 본문의 시각을 코드로 먼저 바꿉니다.
+
+| 공지에 적힌 시각 | 바꾼 결과 |
+| --- | --- |
+| `2026/12/16 11:00(KST)` | `2026-12-16T11:00:00+09:00` |
+| `12월 22일(화) 오전 11시 ~ 오후 3시` | `2026-12-22T11:00:00+09:00 ~ 2026-12-22T15:00:00+09:00` |
+| `12/17(목) 12:00 ~ 1/7(목) 11:59 (한국시간)` | `2026-12-17T12:00:00+09:00 ~ 2027-01-07T11:59:00+09:00` |
+| `2026/12/11 04:00 (서버 시간)` | `2026-12-11T04:00:00+08:00` |
+
+연도가 없으면 **공지 게시일에 가장 가까운 해**를 고르고, 시간대 표기가 범위 끝에만 있으면 시작에도 적용합니다.
+
+```ts
+const year = y ?? [-1, 0, 1].map((n) => new Date(pub).getUTCFullYear() + n)
+  .reduce((p, c) => (Math.abs(Date.UTC(c, +mo - 1, +d) - pub) < Math.abs(Date.UTC(p, +mo - 1, +d) - pub) ? c : p))
+// …
+const label = f.label || (next && /^\s*[~～]\s*$/.test(body.slice(f.end, next.at)) ? next.label : '')
+const tz = /KST|한국/.test(label) ? '+09:00' : label.startsWith('UTC') ? `+${pad(label.slice(4))}:00` : serverOffset
+```
+
+### 3. LLM으로 일정 추출, 실패하면 규칙으로
+
+[`collector/src/extract.ts`](collector/src/extract.ts) · [`main.ts`](collector/src/main.ts): 공지 하나에 픽업 · 이벤트 · 점검이 열 개 넘게 섞여 있어서, 일정을 나누고 이름을 붙이는 일은 LLM이 합니다. 응답 형식을 JSON 스키마로 지정하고, **돌아온 값을 Zod로 한 번 더 검사**합니다.
+
+```ts
+config: {
+  systemInstruction: SYSTEM,
+  responseMimeType: 'application/json',
+  responseJsonSchema: z.toJSONSchema(Schema),
+  temperature: 0,
+},
+// …
+return clean(Schema.parse(JSON.parse(res.text)).events, input)
+```
+
+서버가 혼잡할 때(5xx)는 20초 간격으로 두 번 더 시도합니다. 무료 한도를 넘는 등 끝내 실패하면 "시각 ~ 시각" 형태만 찾는 규칙으로 대신 뽑고, 이 결과는 신뢰도를 낮게 줘서 자동으로 게시하지 않습니다.
+
+### 4. LLM이 지어낸 날짜 걸러내기
+
+[`collector/src/extract.ts`](collector/src/extract.ts)의 `clean`: 프롬프트에 "추측하면 신뢰도를 낮추라"고 적어도, 본문에 없는 종료일에 0.8을 매긴 경우가 있었습니다. 모델이 매긴 점수를 믿는 대신, **결과의 시각이 본문에 실제로 있는지** 확인합니다.
+
+```ts
+const inBody = new Set(/* 본문에 있는 모든 시각 */)
+const has = (t: string) => inBody.has(Date.parse(t))
+return items.map((e) => {
+  const known = (e.start_after_update || has(e.start_at)) && (e.type === 'maintenance' || has(e.end_at))
+  // …
+  return { ...e, title: cleanTitle(e.title), update_day_known, confidence: known ? e.confidence : Math.min(e.confidence, 0.5) }
+})
+```
+
+그다음 [`validate.ts`](collector/src/validate.ts)가 아래를 모두 확인합니다. 하나라도 어기면 `draft`로 숨기고 관리자 화면의 "확인 필요"에 올립니다.
+
+- 종료가 시작보다 빠르지 않고, 기간이 90일 이하
+- 시작은 게시일 30일 전 이후, 종료는 게시일 120일 뒤 이전
+- 시작 날짜를 알고 있고, 신뢰도가 0.8 이상
+
+### 5. "점검 후 ~"의 시작 시각 채우기
+
+[`collector/src/validate.ts`](collector/src/validate.ts)의 `resolveAfterUpdate`: 픽업과 이벤트는 "12월 8일 점검 후 ~"처럼 시작하는 경우가 많습니다. 같은 게임에서 이미 찾은 점검 일정 가운데 **그날 끝나는 점검의 종료 시각**으로 시작을 채웁니다. 점검 시각을 모르면 그날 0시로 두고, 사이트는 날짜만 보여 줍니다.
+
+```ts
+const m = maintenances.find((x) => kstDay(x.end_at) === day)
+  ?? (Math.abs(Date.parse(e.start_at) - pub) < 1.5 * DAY ? near : undefined)
+if (m) return { ...e, start_at: new Date(m.end_at).toISOString(), start_after_update: false }
+return e.update_day_known ? { ...e, start_at: `${day}T00:00:00+09:00`, start_after_update: false } : e
+```
+
+### 6. 같은 일정인지 판단하고, 사람이 고친 것은 지키기
+
+[`collector/src/db.ts`](collector/src/db.ts)의 `saveEvent`: 공지가 수정되면 새로 넣지 않고 기존 일정을 고쳐야 합니다. 그런데 제목만 비교하면 "2배 캠페인 1차"처럼 **매달 반복되는 일정이 지난 회차를 덮어씁니다.** 그래서 제목이 같고, 같은 공지에서 왔거나 기간이 겹칠 때만 같은 일정으로 봅니다.
+
+```ts
+const same = `raw_post_id.eq.${e.raw_post_id},and(start_at.lte.${iso(e.end_at)},end_at.gte.${iso(e.start_at)})`
+// …
+// 관리자가 손댄 일정은 덮어쓰지 않는다. 제목·종류·시각을 바꿨을 수 있어 수집 당시 제목으로도 찾는다.
+const edited = old ? null : must(await find().eq('collected_title', e.title).maybeSingle(), 'events 조회')
+if (edited || old?.collected_title || old?.status === 'rejected') return
+```
+
+관리자가 일정을 고치면 수집 당시 제목을 `collected_title`에 남깁니다. 이 값이 있는 일정과 숨긴 일정은 수집기가 건드리지 않습니다.
+
+---
+
+## DB 설계
+
+스키마는 [`supabase/migrations`](supabase/migrations)에 있습니다. **원문(`raw_posts`)과 일정(`events`)을 나눠 저장**해서, 일정이 어느 공지에서 나왔는지 따라갈 수 있습니다.
+
+```mermaid
+erDiagram
+  games ||--o{ sources : "수집 채널"
+  games ||--o{ events : "일정"
+  sources ||--o{ raw_posts : "수집한 공지"
+  sources ||--o{ crawl_runs : "실행 기록"
+  raw_posts |o--o{ events : "뽑아낸 일정"
+  events {
+    event_type type
+    text title
+    timestamptz start_at
+    timestamptz end_at
+    real confidence
+    event_status status
+    text source_url
+    text collected_title
+  }
+  raw_posts {
+    text external_id
+    text content_hash
+    text extract_status
+  }
+```
+
+| 테이블 | 역할 | 자동 삭제 |
+| --- | --- | --- |
+| `games` | 게임 이름, 색, 서버 시간대 | 안 함 |
+| `sources` | 채널 주소, 파서 이름, 수집 간격, 연속 실패 횟수 | 안 함 |
+| `raw_posts` | 수집한 공지 원문과 해시 | 수집 30일 뒤 |
+| `events` | 사이트에 보여 줄 일정 | 종료 90일 뒤 |
+| `crawl_runs` | 실행 결과와 오류 | 30일 뒤 |
+| `admins` | 관리자로 등록된 계정 | 안 함 |
+
+원문이 먼저 지워져도 일정에는 원문 링크가 남도록 `source_url`을 따로 저장하고, 외래 키는 `on delete set null`로 두었습니다.
+
+### 권한은 화면이 아니라 DB에서 막기
+
+[`supabase/migrations/0003_admin.sql`](supabase/migrations/0003_admin.sql): 사이트에는 공개해도 되는 publishable 키만 있습니다. 누가 무엇을 할 수 있는지는 **Postgres의 RLS(행 단위 보안)** 가 정하므로, 화면 코드에 실수가 있어도 DB가 막습니다.
+
+```sql
+create policy "public read published events" on events for select using (status = 'published');
+
+create policy "admin write events" on events for all to authenticated
+  using (exists (select 1 from admins where user_id = (select auth.uid())))
+  with check (exists (select 1 from admins where user_id = (select auth.uid())));
+```
+
+| 누가 | 할 수 있는 일 |
+| --- | --- |
+| 방문자 | 게시된 일정과 켜져 있는 게임 읽기 |
+| 로그인했지만 관리자가 아닌 사람 | 방문자와 같음 |
+| 관리자 | 일정과 게임 추가 · 수정, 수집 상태 보기 (삭제는 할 수 없음) |
+| 수집기 (secret 키) | 전체. 키는 GitHub Secrets에만 둠 |
+
+---
+
+## 사이트와 관리자 화면
+
+- **달력 · 목록** ([`/calendar`](https://game-moa-phi.vercel.app/calendar)): 서버 컴포넌트가 DB를 읽고 1시간 캐시합니다. 보기 방식, 주, 게임 · 종류 필터는 모두 주소(`?view=` `?from=` `?games=` `?types=`)에 담아서, 링크를 보내면 같은 화면이 열립니다.
+- **관리자** (`/admin`): 확인 필요 · 게시 중 · 숨김 일정을 고치고, 일정과 게임을 직접 추가하고, 채널별 수집 상태와 최근 오류를 봅니다. 저장하면 캐시를 비워 사이트에 바로 반영합니다.
+
+모든 저장은 Server Action의 첫 줄에서 관리자인지 확인하고, 입력값을 검사한 뒤 DB에 씁니다([`actions.ts`](web/src/app/admin/actions.ts) · [`admin-form.ts`](web/src/lib/admin-form.ts)).
+
+```ts
+export async function saveEvent(prev: FormState, fd: FormData): Promise<FormState> {
+  const sb = await requireAdmin()
+  const values = fields(fd)
+  // …
+  const parsed = parseEvent(values)
+  if (!parsed.ok) return fail(parsed.error)
+  // …
+  updateTag('events')
+```
+
+---
+
+## 기술적으로 고민한 점
+
+- **수집 범위와 예의:** 채널을 넣기 전에 robots.txt를 확인하고, 포털인 네이버와 다음은 약관도 읽었습니다. 네이버는 약관에서 허락 없는 자동 수집을 금지해서, 일정 공지가 네이버 카페 · 라운지에만 있는 **명일방주와 트릭컬은 넣지 않았습니다.** 다른 채널도 하루 한 번, 목록 한 페이지만 보고, 본문 요청 사이에는 1.5초를 쉽니다.
+- **LLM을 믿는 범위:** LLM은 "무엇이 일정인가"만 정하고, 시각 해석 · 검증 · 게시 여부는 코드가 정합니다. 자동으로 게시되는 일정이라 틀린 것을 보여 주기보다 숨겨 두는 쪽을 골랐습니다.
+- **추측이 번지지 않게:** 점검 종료 시각은 다른 일정의 시작을 채우는 데 쓰입니다. 추측한 점검 시각을 쓰면 여러 일정이 함께 틀리므로, 검증을 통과한 점검만 씁니다.
+- **댓글 잘라내기:** 다음 카페는 글 페이지에 이용자 댓글이 함께 옵니다. 댓글의 날짜가 일정으로 뽑히지 않도록 본문 영역만 잘라서 넘깁니다.
+- **비용:** GitHub Actions(공개 저장소), Supabase · Vercel · Gemini의 무료 범위에서 돌도록 만들었습니다. 새 글만 LLM에 보내고, 분당 한도를 넘지 않게 호출 사이에 6초를 둡니다.
+
+### 아쉬운 점과 다음에 할 것
+
+- 대부분 공식 API가 아니라 홈페이지가 쓰는 주소를 읽으므로, 사이트가 개편되면 파서를 고쳐야 합니다.
+- 점검 공지보다 이벤트 공지를 먼저 수집하면, 나중에 점검 시각을 알게 돼도 시작 시각을 다시 채우지 않습니다.
+- LLM이 같은 일정의 제목을 다르게 지으면, 공지가 수정됐을 때 중복 일정이 생길 수 있습니다.
+- 마감 알림과 캘린더 구독(ICS)은 아직 만들지 않았습니다.
+
+---
+
+## 테스트
+
+Node 내장 테스트로 26개를 돌립니다. 실제 공지에서 나온 표기를 그대로 사례로 씁니다.
+
+- **수집기 14개**: 제목 분류, 시각 변환, 지어낸 날짜 걸러내기, "점검 후" 채우기, 카페 본문 자르기
+- **사이트 12개**: 한국 시간 계산, 마감 임박 판단, 달력 막대 위치, 관리자 입력 검사
+
+수집 워크플로는 매번 타입 검사와 테스트를 먼저 통과해야 수집을 시작합니다([`collect.yml`](.github/workflows/collect.yml)).
+
+---
+
+## 폴더 구조
+
+```text
+├─ collector/src/
+│  ├─ main.ts        한 번 실행할 때의 전체 흐름
+│  ├─ hoyolab.ts     HoYoLAB 파서, 공통 요청 함수
+│  ├─ sites.ts       그 밖의 채널 파서 5개
+│  ├─ extract.ts     제목 분류, 시각 변환, LLM · 규칙 추출
+│  ├─ validate.ts    게시 여부 판단, "점검 후" 시작 시각
+│  └─ db.ts          조회 · 저장 · 오래된 데이터 삭제
+├─ supabase/
+│  ├─ migrations/    테이블, 권한(GRANT · RLS), 관리자
+│  └─ seed.sql       게임 목록, 예시 일정, 수집 채널
+├─ web/src/
+│  ├─ app/calendar/  달력 · 목록
+│  ├─ app/admin/     관리자 화면과 Server Actions
+│  └─ lib/           DB 조회, 시간 계산, 입력 검사
+└─ .github/workflows/collect.yml   3시간마다 수집
+```
+
+---
+
+## 로컬에서 실행
+
+Node.js 24가 필요합니다.
+
+**수집 로직만 보기** (DB 없이 실제 공지에서 뽑은 일정을 화면에 출력)
 
 ```bash
 cd collector
 npm install
-npm run dry      # DB 없이 최근 공지에서 일정을 뽑아 출력만 함 (게임 하나만: npm run dry 니케)
-npm start        # DB의 sources를 돌며 수집 → 추출 → 저장 → 오래된 데이터 삭제
-npm test         # 분류·추출·검증 테스트
+npm run dry            # 모든 게임
+npm run dry 니케       # 게임 하나만
+npm test
 ```
 
-한 번 실행할 때의 흐름:
+`collector/.env`에 `GEMINI_API_KEY`를 넣으면 LLM으로 뽑고, 없으면 정규식 규칙으로만 뽑습니다(`collector/.env.example` 참고). `ANTHROPIC_API_KEY`를 넣으면 Gemini 대신 Claude를 쓰도록 만들어 두었지만, 실제 키로 돌려 보지는 않았습니다.
 
-1. `sources`에서 돌 차례(`interval_min` 경과)인 소스를 고른다.
-2. 공지 목록을 받아, 처음 보거나 수정된 글만 본문을 가져와 `raw_posts`에 저장한다 (요청 사이 1.5초).
-3. 제목 키워드로 일정 공지만 고른다.
-4. LLM이 본문에서 일정을 JSON으로 뽑는다. `ANTHROPIC_API_KEY`가 있으면 Claude Haiku(`claude-haiku-5-5`), 없고 `GEMINI_API_KEY`가 있으면 Gemini(기본 `gemini-3.5-flash-lite`, 무료 등급 가능)를 쓴다. 둘 다 없거나 호출이 실패(무료 한도 초과 등)하면 "날짜 ~ 날짜" 규칙으로 뽑는다.
-5. "업데이트 후 ~" 시작은 같은 날 점검 종료 시각으로 채운다. 점검 시각을 모르고 날짜만 있으면 그날 0시로 두고, 사이트는 날짜만 보여 준다.
-6. 검증(신뢰도 0.8 이상, 기간 90일 이하, 게시일 근처 날짜)을 통과하면 `published`, 아니면 `draft`로 저장한다.
-7. 기간이 지난 데이터를 지운다 (일정 90일, 원문·실행 기록 30일).
+**사이트**
 
-GitHub Actions(`.github/workflows/collect.yml`)가 3시간마다 실행하며, 저장소 Settings → Secrets에 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY` 또는 `GEMINI_API_KEY`(, 선택 `DISCORD_WEBHOOK_URL`)를 넣어야 한다. 같은 소스가 3번 연속 실패하면 디스코드로 알린다.
+```bash
+cd web
+npm install
+npm run dev            # http://localhost:3000
+npm test
+```
 
-현재 소스 (`supabase/seed.sql`의 `sources`):
+`web/.env.local`에 Supabase 값이 없으면 예시 데이터로 달력을 보여 줍니다(`web/.env.example` 참고).
 
-| 게임 | 소스 | 파서 |
-| --- | --- | --- |
-| 원신, 붕괴: 스타레일, 젠레스 존 제로 | HoYoLAB 공지 | `hoyolab` |
-| 명조: 워더링 웨이브 | 공식 홈페이지 공지 (버전 업데이트 때만 올라옴) | `wuwa` |
-| 블루 아카이브 | 넥슨 포럼 업데이트·점검 게시판 | `nexon` |
-| 승리의 여신: 니케 | 공식 홈페이지 공지사항 | `nikke` |
-| 우마무스메 | 다음 공식 카페 업데이트 게시판 | `daum_cafe` |
-| 에픽세븐 | 스토브 공지·업데이트·이벤트 게시판 | `stove` |
-| 명일방주, 트릭컬 리바이브 | 없음. 일정 공지가 네이버 카페·라운지에만 있는데, 네이버 약관이 자동 수집을 금지한다 | - |
+**DB까지 준비하기**
 
-게임을 더하려면 `collector/src/sites.ts`에 파서를 만들고 `sources`에 행을 넣는다.
+1. Supabase 프로젝트를 만들고 SQL Editor에서 `0001_init.sql` → `0002_grants.sql` → `0003_admin.sql` → `seed.sql` 순서로 실행합니다. `seed.sql`은 예시 일정을 넣으므로 한 번만 실행합니다.
+2. `web/.env.local`에는 URL과 publishable 키를, `collector/.env`에는 URL과 secret 키를 넣습니다.
+3. 관리자는 Authentication → Users에서 계정을 만든 뒤 `insert into admins (user_id) select id from auth.users where email = '<이메일>';`로 등록합니다.
+4. 자동 수집은 저장소 Secrets에 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`(선택 `DISCORD_WEBHOOK_URL`)를 넣으면 시작됩니다.
 
-## 관리자
-
-`/admin`에서 일정을 고치거나 숨기고, 직접 추가하고, 게임 정보와 수집 상태를 본다.
-
-1. Supabase의 Authentication → Users에서 관리자 계정을 만든다.
-2. SQL Editor에서 `insert into admins (user_id) select id from auth.users where email = '<이메일>';`을 실행한다.
-
-권한은 DB의 RLS가 정하므로 사이트에는 publishable 키만 있으면 된다. 관리자가 손댄 일정(`events.collected_title`이 있는 일정)과 숨긴 일정은 수집기가 덮어쓰지 않는다.
-
-## 화면
-
-- `/calendar` — 달력 보기(배너 캘린더, 게임별 줄)와 목록 보기(진행 중·예정)를 `?view=calendar|list`로 전환. 값이 없으면 데스크톱은 달력, 모바일은 목록.
-- 게임·종류 필터는 `?games=`, `?types=`, 주 이동은 `?from=YYYY-MM-DD`.
-
-달력 구조는 [game_servise2](https://github.com/leesansa/game_servise2)의 `Calendar.tsx`를 Tailwind로 옮긴 것입니다.
-
-> 비공식 팬 사이트입니다. 각 게임의 권리는 해당 게임사에 있습니다.
+새 게임을 더하려면 `sites.ts`에 파서를 만들고 `main.ts`의 `PARSERS`에 등록한 뒤, `sources`에 행을 넣습니다.
