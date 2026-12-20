@@ -64,6 +64,12 @@ export async function seenPost(db: SupabaseClient, sourceId: number, externalId:
   return r?.content_hash as string | undefined
 }
 
+// 짧은 제목의 낱말이 모두 긴 제목에 들어 있는지 ("기원: 극야의 첫 여명"과 "극야의 첫 여명 캐릭터 기원"처럼 어순이 달라도 같다)
+export const sameTitle = (a: string, b: string) => {
+  const [x, y] = [a, b].map((t): string[] => t.match(/[\p{L}\p{N}]+/gu) ?? []).sort((p, q) => p.join('').length - q.join('').length)
+  return x.join('').length >= 4 && x.every((w) => (/\d|^[IVX]+$/.test(w) ? y.includes(w) : y.join('').includes(w))) // 1차와 11차, I과 II는 다르다
+}
+
 // 이미 있는 일정이면 고치고 version을 올림, 없으면 새로 추가.
 // 같은 일정 = 같은 게임·종류에서 제목(점검은 공지마다 제목이 달라 시작 시각)이 같고, 같은 공지에서 왔거나 기간이 겹치는 것.
 // 기간을 보지 않으면 "2배 캠페인 1차"처럼 반복되는 일정이 지난 회차를 덮어쓴다.
@@ -74,10 +80,17 @@ export async function saveEvent(
   const iso = (t: string) => new Date(t).toISOString()
   const same = `raw_post_id.eq.${e.raw_post_id},and(start_at.lte.${iso(e.end_at)},end_at.gte.${iso(e.start_at)})`
   const find = () => db.from('events').select('id, version, status, collected_title, image_url').eq('game_id', e.game_id).or(same).limit(1)
-  const old = must(
+  const same_title = must(
     await (e.type === 'maintenance' ? find().eq('type', e.type).eq('start_at', e.start_at) : find().eq('type', e.type).eq('title', e.title)).maybeSingle(),
     'events 조회',
   )
+  // 미리보기와 본 공지처럼 다른 공지가 같은 일정을 "종말의 환영", "종말의 환영•항법과 어둠"으로 달리 적으면 하나로 본다
+  const twins = same_title ? [] : must(
+    await db.from('events').select('id, version, status, collected_title, image_url, title')
+      .eq('game_id', e.game_id).eq('type', e.type).eq('end_at', iso(e.end_at)).neq('raw_post_id', e.raw_post_id),
+    'events 조회',
+  )!
+  const old = same_title ?? twins.find((t) => sameTitle(t.title, e.title)) ?? null
   // 관리자가 손댄 일정은 덮어쓰지 않는다. 제목·종류·시각을 바꿨을 수 있어 수집 당시 제목으로도 찾는다.
   const edited = old ? null : must(await find().eq('collected_title', e.title).maybeSingle(), 'events 조회')
   if (edited || old?.collected_title || old?.status === 'rejected') return
