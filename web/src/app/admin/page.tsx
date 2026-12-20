@@ -3,7 +3,8 @@ import Link from 'next/link'
 import { AdminNav } from '@/components/admin/AdminNav'
 import { EventForm } from '@/components/admin/forms'
 import { EmptyState, GameDot, SourceLink, TypeBadge } from '@/components/ScheduleUI'
-import { mdhm, requestTime } from '@/lib/date'
+import { requestTime } from '@/lib/date'
+import { kstInput } from '@/lib/admin-form'
 import { requireAdmin } from '@/lib/supabase'
 import type { Game, GameEvent } from '@/lib/types'
 
@@ -98,7 +99,7 @@ async function Events({ searchParams }: { searchParams: Promise<Params> }) {
                       <span className="text-xs text-muted">{g?.name}</span>
                       <TypeBadge type={e.type} />
                       <span className="text-sm font-semibold [overflow-wrap:anywhere]">{e.title}</span>
-                      <span className="text-xs tabular-nums text-muted">{mdhm(e.start_at)} – {mdhm(e.end_at)}</span>
+                      <span className="text-xs tabular-nums text-muted">{kstInput(e.start_at).replace('T', ' ')} – {kstInput(e.end_at).replace('T', ' ')}</span>
                       {e.collected_title !== null ? <span className="text-[11px] text-accent">직접 수정함</span> : status === 'draft' && <span className="text-[11px] text-muted">신뢰도 {e.confidence.toFixed(2)}</span>}
                     </span>
                   </summary>
