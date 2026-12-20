@@ -47,13 +47,14 @@ join games g on g.slug = e.slug;
 -- HoYoverse 공지의 "서버 시간"은 아시아 서버 기준 UTC+8
 update games set timezone = 'Asia/Shanghai' where slug in ('genshin', 'hsr', 'zzz');
 
--- 수집 소스: HoYoLAB 공지(type=1). gids 2 = 원신, 6 = 스타레일, 8 = 젠레스 존 제로
+-- 수집 소스: HoYoLAB 공지(type=1)와 정보(type=3, 원신 기원·이벤트 안내가 여기 올라온다). gids 2 = 원신, 6 = 스타레일, 8 = 젠레스 존 제로
 insert into sources (game_id, kind, url, parser_key)
 select g.id, 'hoyolab',
-       'https://bbs-api-os.hoyolab.com/community/post/wapi/getNewsList?gids=' || v.gid || '&page_size=15&type=1',
+       'https://bbs-api-os.hoyolab.com/community/post/wapi/getNewsList?gids=' || v.gid || '&page_size=' || v.size || '&type=' || v.type,
        'hoyolab'
-from (values ('genshin', 2), ('hsr', 6), ('zzz', 8)) as v(slug, gid)
+from (values ('genshin', 2, 15, 1), ('hsr', 6, 15, 1), ('zzz', 8, 15, 1), ('genshin', 2, 20, 3), ('hsr', 6, 20, 3), ('zzz', 8, 20, 3)) as v(slug, gid, size, type)
 join games g on g.slug = v.slug
+order by v.type, v.gid
 on conflict (game_id, url) do nothing;
 
 -- 그 밖의 공식 채널. 점검 공지가 있는 소스를 먼저 넣는다 (뒤 소스의 "점검 후 ~" 시작을 채우는 데 쓴다).

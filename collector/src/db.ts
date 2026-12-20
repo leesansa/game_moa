@@ -60,7 +60,7 @@ export async function setExtractStatus(db: SupabaseClient, id: number, status: '
 }
 
 export async function seenPost(db: SupabaseClient, sourceId: number, externalId: string) {
-  const r = must(await db.from('raw_posts').select('content_hash').eq('source_id', sourceId).eq('external_id', externalId).maybeSingle(), 'raw_posts 조회')
+  const r = must(await db.from('raw_posts').select('content_hash').neq('extract_status', 'failed').eq('source_id', sourceId).eq('external_id', externalId).maybeSingle(), 'raw_posts 조회')
   return r?.content_hash as string | undefined
 }
 
@@ -81,6 +81,8 @@ export async function saveEvent(
   // 관리자가 손댄 일정은 덮어쓰지 않는다. 제목·종류·시각을 바꿨을 수 있어 수집 당시 제목으로도 찾는다.
   const edited = old ? null : must(await find().eq('collected_title', e.title).maybeSingle(), 'events 조회')
   if (edited || old?.collected_title || old?.status === 'rejected') return
+  // 확실하지 않은 추출(draft)이 이미 게시한 일정을 숨기지 않게 한다
+  if (old?.status === 'published' && e.status === 'draft') return
   const row = {
     game_id: e.game_id,
     raw_post_id: e.raw_post_id,
@@ -112,7 +114,7 @@ export async function recentMaintenances(db: SupabaseClient, gameId: number) {
   ) as { end_at: string }[]
 }
 
-// 기획서 5장 보관 기간: events 종료 90일, raw_posts·crawl_runs 30일
+// 기획서 5장 보관 기간: events 종료 90일, raw_posts 45일, crawl_runs 30일
 export async function deleteOld(db: SupabaseClient, now = Date.now()) {
   const ago = (d: number) => new Date(now - d * 864e5).toISOString()
   const n = async (q: PromiseLike<{ count: number | null; error: { message: string } | null }>, what: string) => {
@@ -122,7 +124,7 @@ export async function deleteOld(db: SupabaseClient, now = Date.now()) {
   }
   return (
     (await n(db.from('events').delete({ count: 'exact' }).lt('end_at', ago(90)), 'events 삭제')) +
-    (await n(db.from('raw_posts').delete({ count: 'exact' }).lt('fetched_at', ago(30)), 'raw_posts 삭제')) +
+    (await n(db.from('raw_posts').delete({ count: 'exact' }).lt('fetched_at', ago(45)), 'raw_posts 삭제')) +
     (await n(db.from('crawl_runs').delete({ count: 'exact' }).lt('started_at', ago(30)), 'crawl_runs 삭제'))
   )
 }

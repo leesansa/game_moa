@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { EVENT_TYPES, type EventType, type Extracted } from './types.ts'
 
 // 1단계: 제목으로 일정이 들어 있을 만한 공지만 고른다 (기획서 6장 5단계)
-const INCLUDE = /픽업|워프|기원|조달|모집|업데이트|점검|이벤트|방송|쿠폰|교환 ?코드|버전|튜닝|뽑기/
+const INCLUDE = /픽업|워프|기원|조달|모집|업데이트|점검|이벤트|방송|쿠폰|교환 ?코드|버전|튜닝|뽑기|시즌/
 const EXCLUDE = /오류|피싱|주의|호환성|당첨|발표|정책|약관|개인정보|보상 지급|상점|문제점|개선사항|설문|런처/
 export const isScheduleTitle = (title: string) => INCLUDE.test(title) && !EXCLUDE.test(title)
 
@@ -107,6 +107,7 @@ const SYSTEM = `너는 한국어 게임 공지에서 게임 안 일정을 뽑아
 - title은 한국어 30자 이내로, 사이트 달력에 그대로 보일 이름이다. 예: "에이언즈★아하 캐릭터 이벤트 워프".
 - start_at, end_at은 시간대 오프셋을 붙인 ISO 8601이다 (예: 2026-12-22T15:00:00+08:00). 본문의 시각은 이미 이 형식으로 바꿔 두었으니 오프셋까지 그대로 옮긴다.
 - 시작이 "업데이트 후", "점검 후"처럼 정확한 시각이 없으면 그 업데이트 날짜의 00:00(서버 시간)을 넣고 start_after_update를 true로 한다. 업데이트 날짜가 본문에 없으면 추측하지 말고 게시일의 00:00을 넣는다.
+- 앞으로 있을 업데이트(update)나 공식 방송(broadcast)이 시각 없이 날짜만 공지됐으면 그날 00:00을 start_at, 그날 23:59를 end_at으로 넣고 start_after_update는 false로 한다. 일정이 바뀌었다는 공지면 바뀐 날짜만 뽑는다. 다른 일정의 기간에 "2026/12/23 4.8 버전 업데이트 후"처럼 앞으로 있을 버전 업데이트 날짜가 적혀 있으면 "4.8 버전 업데이트"도 그날 하루짜리 update로 함께 뽑는다.
 - 연도가 없으면 공지 게시일 기준으로 가장 가까운 해를 쓴다.
 - 종료 시각이 없는 상시 콘텐츠, 유료 상품·패키지·코스튬의 판매와 재판매, 커뮤니티·SNS 이벤트, 오프라인 행사는 뽑지 않는다.
 - 보상 수령·우편 보관·교환 기간, 아이템 사용 기한, "○○ 종료" 예고도 따로 뽑지 않는다.
@@ -128,10 +129,17 @@ export const clean = (items: (Extracted & { image?: number | null })[], i: Pick<
   const inBody = new Set(Array.from(normalizeTimes(i.body, i.serverOffset, i.publishedAt).matchAll(new RegExp(ISO, 'g')), (m) => Date.parse(m[1])))
   const has = (t: string) => inBody.has(Date.parse(t))
   return items.map(({ image, ...e }) => {
-    const known = readable(e.title) && (e.start_after_update || has(e.start_at)) && (e.type === 'maintenance' || has(e.end_at))
     const [, mo, d] = e.start_at.slice(0, 10).split('-').map(Number)
-    const update_day_known = e.start_after_update && new RegExp(`(?<!\\d)0?${mo}\\s*(?:월|/)\\s*0?${d}(?!\\d)[^\\n~]{0,40}후`).test(i.body)
-    return { ...e, title: cleanTitle(e.title), update_day_known, image_url: images[(image ?? 0) - 1] ?? null, confidence: known ? e.confidence : Math.min(e.confidence, 0.5) }
+    const day = `(?<!\\d)0?${mo}\\s*(?:월|/)\\s*0?${d}(?!\\d)`
+    // "12/30(수)로 변경"처럼 날짜만 공지된 업데이트는 하루 일정으로 받는다
+    const dayOnly = ['update', 'broadcast'].includes(e.type) && e.start_at.slice(0, 10) === e.end_at.slice(0, 10)
+      && e.start_at.slice(11, 16) === '00:00' && e.end_at.slice(11, 16) === '23:59' && new RegExp(day).test(i.body)
+    const known = readable(e.title) && (dayOnly || ((e.start_after_update || has(e.start_at)) && (e.type === 'maintenance' || has(e.end_at))))
+    const update_day_known = e.start_after_update && new RegExp(`${day}[^\\n~]{0,40}후`).test(i.body)
+    // 한국어 공지의 날짜는 한국 날짜다. 서버 시간대(+08:00)로 두면 달력에서 이틀에 걸친다
+    const date = e.start_at.slice(0, 10)
+    const span = dayOnly ? { start_at: `${date}T00:00:00+09:00`, end_at: `${date}T23:59:00+09:00`, start_after_update: false } : {}
+    return { ...e, ...span, title: cleanTitle(e.title), update_day_known, image_url: images[(image ?? 0) - 1] ?? null, confidence: known ? e.confidence : Math.min(e.confidence, 0.5) }
   })
 }
 

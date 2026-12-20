@@ -157,3 +157,14 @@ test('글자가 깨진 제목은 자동 게시를 막음', () => {
   const conf = (title: string) => clean([{ ...base, title }], { title: '', body, serverOffset: '+08:00', publishedAt: PUB })[0].confidence
   assert.deepEqual(['선발 현상금-구역 순찰', '선발 현상겹-규역 슨칠 이번트', '〈┠┤〉 〈效枔 挖效〉'].map(conf), [0.95, 0.5, 0.5])
 })
+
+test('날짜만 공지된 업데이트는 공지에 있는 날짜일 때만 게시', () => {
+  const input = { title: '8.8버전 2차 업데이트 일정 변경 안내', body: '8.8버전 2차 업데이트 일정이 12/30(수)로 변경되어 안내드립니다.', serverOffset: '+09:00', publishedAt: '2026-12-11T00:00:00Z' }
+  const e = { ...base, type: 'update' as const, title: '8.8버전 2차 업데이트', start_at: '2026-12-30T00:00:00+09:00', end_at: '2026-12-30T23:59:00+09:00' }
+  const conf = (x: Extracted) => clean([x], input)[0].confidence
+  assert.equal(conf(e), 0.95)
+  assert.equal(clean([{ ...e, start_at: '2026-12-30T00:00:00+08:00', end_at: '2026-12-30T23:59:59+08:00' }], input)[0].end_at, '2026-12-30T23:59:00+09:00')
+  assert.equal(conf({ ...e, type: 'event' }), 0.5)
+  assert.equal(conf({ ...e, type: 'maintenance' }), 0.5) // 점검 종료는 다른 일정의 시작을 채우므로 시각이 있어야 한다
+  assert.equal(conf({ ...e, start_at: '2026-12-31T00:00:00+09:00', end_at: '2026-12-31T23:59:00+09:00' }), 0.5)
+})

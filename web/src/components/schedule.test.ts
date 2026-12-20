@@ -34,6 +34,8 @@ test('20개 이상 일정에서도 마감 임박은 모두 펼치고 모든 일�
   assert.equal(hidden.length, 1)
   assert.deepEqual(new Set([...visible, ...hidden].map(e => e.id)), new Set(events.map(e => e.id)))
   assert.deepEqual(calendarPreview([event(1, 1, 30)], now).hidden, [])
+  const busy = [...Array.from({ length: 8 }, (_, i) => event(i, -1, 50 + i)), { ...event(9, 60, 64), type: 'maintenance' as const }]
+  assert.equal(calendarPreview(busy, now).visible[0].id, 9) // 예정된 점검은 접지 않는다
 })
 
 test('기간 밖 일정은 제외하고 양 끝은 자르며 한국 시간 하루 일정을 구별한다', () => {
