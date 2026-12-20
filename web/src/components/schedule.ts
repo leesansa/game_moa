@@ -1,5 +1,5 @@
 import { dayDiff, kstDate, remaining, untilStart } from '../lib/date.ts'
-import type { GameEvent } from '../lib/types.ts'
+import type { Game, GameEvent } from '../lib/types.ts'
 
 export function eventState(event: GameEvent, now: number) {
   const end = Date.parse(event.end_at)
@@ -16,6 +16,19 @@ export function groupEvents(events: GameEvent[], now: number) {
     upcoming: events.filter(e => eventState(e, now).kind === 'upcoming').sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at)),
     ended: events.filter(e => eventState(e, now).kind === 'ended').sort((a, b) => Date.parse(b.end_at) - Date.parse(a.end_at)),
   }
+}
+
+// 마감순: 진행 중인 일정이 가장 먼저 끝나는 게임부터, 진행 중인 일정이 없으면 예정이 빠른 게임부터
+export function sortGames(games: Game[], events: GameEvent[], now: number, byName: boolean) {
+  if (byName) return games.toSorted((a, b) => a.name.localeCompare(b.name, 'ko'))
+  const keys = new Map(games.map(game => {
+    const { ongoing, upcoming } = groupEvents(events.filter(e => e.game_id === game.id), now)
+    return [game.id, [ongoing[0]?.end_at, upcoming[0]?.start_at].map(at => at ? Date.parse(at) : Number.MAX_VALUE)]
+  }))
+  return games.toSorted((a, b) => {
+    const [x, y] = [keys.get(a.id)!, keys.get(b.id)!]
+    return x[0] - y[0] || x[1] - y[1]
+  })
 }
 
 export function calendarPreview(events: GameEvent[], now: number) {

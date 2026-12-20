@@ -116,7 +116,7 @@ const PARSERS: Record<string, Parser> = { hoyolab: { list: listPosts, body: post
 | 승리의 여신: 니케 | 공식 홈페이지 공지사항 | `nikke` |
 | 우마무스메 | 다음 공식 카페 업데이트 게시판 | `daum_cafe` |
 | 에픽세븐 | 스토브 공지 · 업데이트 · 이벤트 게시판 | `stove` |
-| 명일방주, 트릭컬 리바이브 | 없음 (아래 [수집 범위](#기술적으로-고민한-점) 참고) | - |
+| 명일방주, 트릭컬 리바이브, 실버 팰리스, 명일방주: 엔드필드 | 없음 (아래 [수집 범위](#기술적으로-고민한-점) 참고) | - |
 
 ### 2. 시각은 LLM에 맡기지 않고 코드로 확정
 
@@ -145,16 +145,18 @@ const tz = /KST|한국/.test(label) ? '+09:00' : label.startsWith('UTC') ? `+${p
 
 ```ts
 config: {
-  systemInstruction: SYSTEM,
+  systemInstruction: system,
   responseMimeType: 'application/json',
-  responseJsonSchema: z.toJSONSchema(Schema),
+  responseJsonSchema: z.toJSONSchema(schema),
   temperature: 0,
 },
 // …
-return clean(Schema.parse(JSON.parse(res.text)).events, input)
+return schema.parse(JSON.parse(res.text))
 ```
 
 서버가 혼잡할 때(5xx)는 20초 간격으로 두 번 더 시도합니다. 무료 한도를 넘는 등 끝내 실패하면 "시각 ~ 시각" 형태만 찾는 규칙으로 대신 뽑고, 이 결과는 신뢰도를 낮게 줘서 자동으로 게시하지 않습니다.
+
+일정을 그림으로만 알리는 공지(원신 "이벤트 알림", 스타레일 "한눈에 보기")는 **그림 속 글자를 먼저 옮겨 적어 본문에 넣은 뒤** 같은 과정을 거칩니다. 그래서 아래의 날짜 확인도 똑같이 적용됩니다.
 
 ### 4. LLM이 지어낸 날짜 걸러내기
 
@@ -189,7 +191,7 @@ return e.update_day_known ? { ...e, start_at: `${day}T00:00:00+09:00`, start_aft
 
 ### 6. 같은 일정인지 판단하고, 사람이 고친 것은 지키기
 
-[`collector/src/db.ts`](collector/src/db.ts)의 `saveEvent`: 공지가 수정되면 새로 넣지 않고 기존 일정을 고쳐야 합니다. 그런데 제목만 비교하면 "2배 캠페인 1차"처럼 **매달 반복되는 일정이 지난 회차를 덮어씁니다.** 그래서 제목이 같고, 같은 공지에서 왔거나 기간이 겹칠 때만 같은 일정으로 봅니다.
+[`collector/src/db.ts`](collector/src/db.ts)의 `saveEvent`: 공지가 수정되면 새로 넣지 않고 기존 일정을 고쳐야 합니다. 그런데 제목만 비교하면 "2배 캠페인 1차"처럼 **매달 반복되는 일정이 지난 회차를 덮어씁니다.** 그래서 제목이 같고, 같은 공지에서 왔거나 기간이 겹칠 때만 같은 일정으로 봅니다. 다른 공지가 어순이나 수식어만 바꿔 적은 일정은, 종류와 종료 시각이 같고 짧은 제목의 낱말이 모두 들어 있으면 하나로 합칩니다.
 
 ```ts
 const same = `raw_post_id.eq.${e.raw_post_id},and(start_at.lte.${iso(e.end_at)},end_at.gte.${iso(e.start_at)})`
@@ -265,7 +267,7 @@ create policy "admin write events" on events for all to authenticated
 
 ## 사이트와 관리자 화면
 
-- **달력 · 목록** ([`/calendar`](https://game-moa-phi.vercel.app/calendar)): 서버 컴포넌트가 DB를 읽고 1시간 캐시합니다. 보기 방식, 주, 게임 · 종류 필터는 모두 주소(`?view=` `?from=` `?games=` `?types=`)에 담아서, 링크를 보내면 같은 화면이 열립니다.
+- **달력 · 목록** ([`/calendar`](https://game-moa-phi.vercel.app/calendar)): 서버 컴포넌트가 DB를 읽고 1시간 캐시합니다. 보기 방식, 달, 게임 정렬, 게임 · 종류 필터는 모두 주소(`?view=` `?from=` `?sort=` `?games=` `?types=`)에 담아서, 링크를 보내면 같은 화면이 열립니다. 고른 관심 게임은 쿠키로 기억해, 주소에 게임이 없으면 다음 방문에도 그대로 적용합니다.
 - **관리자** (`/admin`): 확인 필요 · 게시 중 · 숨김 일정을 고치고, 일정과 게임을 직접 추가하고, 채널별 수집 상태와 최근 오류를 봅니다. 저장하면 캐시를 비워 사이트에 바로 반영합니다.
 
 모든 저장은 Server Action의 첫 줄에서 관리자인지 확인하고, 입력값을 검사한 뒤 DB에 씁니다([`actions.ts`](web/src/app/admin/actions.ts) · [`admin-form.ts`](web/src/lib/admin-form.ts)).
@@ -285,7 +287,7 @@ export async function saveEvent(prev: FormState, fd: FormData): Promise<FormStat
 
 ## 기술적으로 고민한 점
 
-- **수집 범위와 예의:** 채널을 넣기 전에 robots.txt를 확인하고, 포털인 네이버와 다음은 약관도 읽었습니다. 네이버는 약관에서 허락 없는 자동 수집을 금지해서, 일정 공지가 네이버 카페 · 라운지에만 있는 **명일방주와 트릭컬은 넣지 않았습니다.** 다른 채널도 하루 한 번, 목록 한 페이지만 보고, 본문 요청 사이에는 1.5초를 쉽니다.
+- **수집 범위와 예의:** 채널을 넣기 전에 robots.txt를 확인하고, 포털인 네이버와 다음은 약관도 읽었습니다. 네이버는 약관에서 허락 없는 자동 수집을 금지해서, 일정 공지가 네이버 카페 · 라운지에만 있는 **명일방주와 트릭컬은 자동으로 수집하지 않고,** 실버 팰리스 · 엔드필드와 함께 조사해 확인한 일정을 직접 넣습니다. 다른 채널도 하루 한 번, 목록 한 페이지만 보고, 본문 요청 사이에는 1.5초를 쉽니다.
 - **LLM을 믿는 범위:** LLM은 "무엇이 일정인가"만 정하고, 시각 해석 · 검증 · 게시 여부는 코드가 정합니다. 자동으로 게시되는 일정이라 틀린 것을 보여 주기보다 숨겨 두는 쪽을 골랐습니다.
 - **추측이 번지지 않게:** 점검 종료 시각은 다른 일정의 시작을 채우는 데 쓰입니다. 추측한 점검 시각을 쓰면 여러 일정이 함께 틀리므로, 검증을 통과한 점검만 씁니다.
 - **댓글 잘라내기:** 다음 카페는 글 페이지에 이용자 댓글이 함께 옵니다. 댓글의 날짜가 일정으로 뽑히지 않도록 본문 영역만 잘라서 넘깁니다.
@@ -302,10 +304,10 @@ export async function saveEvent(prev: FormState, fd: FormData): Promise<FormStat
 
 ## 테스트
 
-Node 내장 테스트로 29개를 돌립니다. 실제 공지에서 나온 표기를 그대로 사례로 씁니다.
+Node 내장 테스트로 33개를 돌립니다. 실제 공지에서 나온 표기를 그대로 사례로 씁니다.
 
-- **수집기 17개**: 제목 분류, 그림과 일정 잇기, 시각 변환, 지어낸 날짜 걸러내기, "점검 후" 채우기, 카페 본문 자르기
-- **사이트 12개**: 한국 시간 계산, 마감 임박 판단, 달력 막대 위치, 관리자 입력 검사
+- **수집기 20개**: 제목 분류, 그림과 일정 잇기, 시각 변환, 지어낸 날짜 걸러내기, "점검 후" 채우기, 카페 본문 자르기
+- **사이트 13개**: 한국 시간 계산, 마감 임박 판단, 달력 막대 위치, 게임 정렬, 관리자 입력 검사
 
 수집 워크플로는 매번 타입 검사와 테스트를 먼저 통과해야 수집을 시작합니다([`collect.yml`](.github/workflows/collect.yml)).
 

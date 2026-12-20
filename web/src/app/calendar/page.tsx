@@ -1,5 +1,6 @@
 import { Suspense, ViewTransition } from 'react'
 import Link from 'next/link'
+import { cookies } from 'next/headers'
 import { connection } from 'next/server'
 import { CalendarView } from '@/components/CalendarView'
 import { DeadlinePanel } from '@/components/DeadlinePanel'
@@ -7,10 +8,10 @@ import { ListView } from '@/components/ListView'
 import { ScheduleFilters } from '@/components/ScheduleFilters'
 import { ViewIcon } from '@/components/ScheduleUI'
 import { ThemeToggle } from '@/components/ThemeToggle'
-import { eventState, groupEvents } from '@/components/schedule'
+import { eventState, groupEvents, sortGames } from '@/components/schedule'
 import { addDays, addMonths, dayDiff, isYmd, monthOf, requestTime, todayKst } from '@/lib/date'
 import { getBoardData } from '@/lib/events'
-import type { GameEvent } from '@/lib/types'
+import { FAVORITES, type GameEvent } from '@/lib/types'
 
 // 달을 넘기는 방향으로 일정 영역을 민다 (애니메이션은 globals.css)
 const SLIDE = { 'month-next': 'month-next', 'month-prev': 'month-prev', default: 'none' }
@@ -57,10 +58,13 @@ async function Board({ searchParams }: { searchParams: Promise<Params> }) {
   const days = dayDiff(from, addMonths(from, 1))
   const to = addDays(from, days - 1)
   const view = one('view') === 'calendar' || one('view') === 'list' ? one('view') : undefined
-  const pickedGames = list('games')
+  const sort = one('sort') === 'name' ? 'name' : undefined // 기본은 마감순
   const pickedTypes = list('types')
-  // 다른 달을 보고 있어도 '진행 중'과 '마감 일정'은 오늘 기준으로 보여 준다
+  // 다른 달을 보고 있어도 '진행 중'과 '마감 가까운 일정'은 오늘 기준으로 보여 준다
   const [{ games, events }, current] = await Promise.all([getBoardData(from, to), getBoardData(today, today)])
+  // 주소에 게임이 없으면 지난번에 고른 관심 게임을 쓴다
+  const favorites = one('games') || (await cookies()).get(FAVORITES)?.value || ''
+  const pickedGames = favorites.split(',').filter(slug => games.some(game => game.slug === slug))
   const shownGames = pickedGames.length ? games.filter(game => pickedGames.includes(game.slug)) : games
   const shownIds = new Set(shownGames.map(game => game.id))
   const picked = (event: GameEvent) => shownIds.has(event.game_id) && (!pickedTypes.length || pickedTypes.includes(event.type))
@@ -73,7 +77,7 @@ async function Board({ searchParams }: { searchParams: Promise<Params> }) {
 
   const href = (patch: Record<string, string | undefined>) => {
     const query = new URLSearchParams()
-    const next = { from: fromParam, view, games: pickedGames.join(','), types: pickedTypes.join(','), ...patch }
+    const next = { from: fromParam, view, sort, games: pickedGames.join(','), types: pickedTypes.join(','), ...patch }
     for (const [key, value] of Object.entries(next)) if (value) query.set(key, value)
     const s = query.toString()
     return s ? `/calendar?${s}` : '/calendar'
@@ -82,6 +86,9 @@ async function Board({ searchParams }: { searchParams: Promise<Params> }) {
     {(['calendar', 'list'] as const).map(value => <Link key={value} scroll={false} href={href({ view: value })} aria-current={current === value ? 'page' : undefined} className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-bold transition-colors motion-reduce:transition-none ${current === value ? 'bg-accent text-paper' : 'text-muted hover:text-ink'}`}>
       <ViewIcon list={value === 'list'} />{value === 'calendar' ? '달력' : '목록'}
     </Link>)}
+  </nav>
+  const sortLinks = <nav aria-label="게임 정렬" className="ml-auto inline-flex rounded-full border border-line bg-surface p-1">
+    {([[undefined, '마감순'], ['name', '이름순']] as const).map(([value, label]) => <Link key={label} scroll={false} href={href({ sort: value })} aria-current={sort === value ? 'true' : undefined} className={`inline-flex min-h-10 items-center rounded-full px-4 text-sm font-bold transition-colors motion-reduce:transition-none ${sort === value ? 'bg-accent text-paper' : 'text-muted hover:text-ink'}`}>{label}</Link>)}
   </nav>
 
   return (
@@ -116,11 +123,11 @@ async function Board({ searchParams }: { searchParams: Promise<Params> }) {
       <div className="grid items-start gap-7 xl:grid-cols-[minmax(0,1fr)_300px]">
         <ViewTransition key={from} name="month" share={SLIDE} default="none">
         <div className="min-w-0">
-          {view !== 'list' && <div className={view ? '' : 'max-md:hidden'}><CalendarView from={from} days={days} today={today} now={now} games={shownGames} events={shown} /></div>}
+          {view !== 'list' && <div className={view ? '' : 'max-md:hidden'}><CalendarView from={from} days={days} today={today} now={now} games={sortGames(shownGames, shown, now, sort === 'name')} events={shown} sortLinks={sortLinks} /></div>}
           {view !== 'calendar' && <div className={view ? '' : 'md:hidden'}><ListView games={shownGames} events={shown} now={now} /></div>}
         </div>
         </ViewTransition>
-        <DeadlinePanel games={games} events={groupEvents(current.events, now).ongoing} now={now} />
+        <DeadlinePanel games={games} events={ongoing} now={now} />
       </div>
     </div>
   )

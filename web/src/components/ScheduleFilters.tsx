@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { Game, EventType } from '@/lib/types'
 import { TYPE_LABEL } from '@/lib/types'
+import { GameLink } from './GameLink'
 import { GameIcon } from './ScheduleUI'
 
 type Props = {
@@ -16,16 +17,17 @@ export function ScheduleFilters({ games, pickedGames, pickedTypes, href }: Props
     <div className="space-y-4 rounded-2xl border border-line bg-surface p-4 sm:p-5">
       <div role="group" aria-labelledby="filter-game">
         <div className="mb-2 flex items-center justify-between">
-          <h2 id="filter-game" className="text-base font-bold">게임 <span className="ml-1 text-sm font-normal text-muted">여러 개 고를 수 있어요</span></h2>
-          {!!(pickedGames.length || pickedTypes.length) && <Link scroll={false} href={href({ games: undefined, types: undefined })} className="text-sm font-semibold text-accent underline underline-offset-4">필터 초기화</Link>}
+          <h2 id="filter-game" className="text-base font-bold">관심 게임 <span className="ml-1 text-sm font-normal text-muted">고른 게임은 다음에 와도 그대로예요</span></h2>
+          {!!(pickedGames.length || pickedTypes.length) && <GameLink games="" href={href({ games: undefined, types: undefined })} className="shrink-0 text-sm font-semibold text-accent underline underline-offset-4">필터 초기화</GameLink>}
         </div>
         <div className={row}>
-          <Link scroll={false} href={href({ games: undefined })} aria-current={!pickedGames.length ? 'true' : undefined} className={chip(!pickedGames.length)}>모든 게임</Link>
+          <GameLink games="" href={href({ games: undefined })} aria-current={!pickedGames.length ? 'true' : undefined} className={chip(!pickedGames.length)}>모든 게임</GameLink>
           {games.map(game => {
             const on = pickedGames.includes(game.slug)
-            return <Link scroll={false} key={game.id} href={href({ games: toggle(pickedGames, game.slug) })} aria-current={on ? 'true' : undefined} className={`${chip(on)} pl-2`}>
+            const next = toggle(pickedGames, game.slug)
+            return <GameLink key={game.id} games={next} href={href({ games: next })} aria-current={on ? 'true' : undefined} className={`${chip(on)} pl-2`}>
               <GameIcon game={game} className="size-7" />{game.name}
-            </Link>
+            </GameLink>
           })}
         </div>
       </div>
