@@ -45,9 +45,6 @@ AI 도구는 설계 정리와 코드 작성 · 검토(Claude), 달력 · 목록 
 
 ## 구조 흐름
 
-<p align="center">
-  <b>공식 채널</b> &nbsp;➜&nbsp; <b>수집기</b> (GitHub Actions) &nbsp;➜&nbsp; <b>DB</b> (Supabase) &nbsp;➜&nbsp; <b>사이트</b> (Vercel)
-</p>
 
 ```mermaid
 flowchart LR
