@@ -1,0 +1,45 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import type { GameEvent } from '../lib/types.ts'
+import { eventState, groupEvents, calendarPreview, placement } from './schedule.ts'
+
+const now = Date.parse('2026-12-20T03:00:00Z')
+const event = (id: number, start: number, end: number): GameEvent => ({
+  id, game_id: 1, type: 'event', title: `일정 ${id}`,
+  start_at: new Date(now + start * 36e5).toISOString(),
+  end_at: new Date(now + end * 36e5).toISOString(), source_url: null,
+})
+
+test('종료 시각과 24시간 경계에서 정확히 분류한다', () => {
+  assert.equal(eventState(event(1, -2, 24), now).urgent, true)
+  assert.equal(eventState(event(1, -2, 24.01), now).urgent, false)
+  assert.equal(eventState(event(1, -2, 0), now).kind, 'ended')
+  assert.equal(eventState(event(1, 1, 2), now).urgent, false)
+})
+
+test('진행 중은 종료순, 예정은 시작순, 지난 일정은 최근 종료순이다', () => {
+  const result = groupEvents([
+    event(1, -1, 20), event(2, -2, 5), event(3, 8, 10),
+    event(4, 2, 3), event(5, -10, -5), event(6, -2, -1),
+  ], now)
+  assert.deepEqual(result.ongoing.map(e => e.id), [2, 1])
+  assert.deepEqual(result.upcoming.map(e => e.id), [4, 3])
+  assert.deepEqual(result.ended.map(e => e.id), [6, 5])
+})
+
+test('20개 이상 일정에서도 마감 임박은 모두 펼치고 모든 일정을 보존한다', () => {
+  const events = Array.from({ length: 25 }, (_, i) => event(i, -1, i + 1))
+  const { visible, hidden } = calendarPreview(events, now)
+  assert.equal(visible.length, 24)
+  assert.equal(hidden.length, 1)
+  assert.deepEqual(new Set([...visible, ...hidden].map(e => e.id)), new Set(events.map(e => e.id)))
+  assert.deepEqual(calendarPreview([event(1, 1, 30)], now).hidden, [])
+})
+
+test('기간 밖 일정은 제외하고 양 끝은 자르며 한국 시간 하루 일정을 구별한다', () => {
+  const e = { ...event(1, 0, 1), start_at: '2026-12-19T16:00:00Z', end_at: '2026-12-20T05:00:00Z' }
+  assert.deepEqual(placement(e, '2026-12-20', 35), { start: 0, end: 0, point: true, continuesBefore: false, continuesAfter: false })
+  assert.equal(placement(e, '2026-12-21', 35), null)
+  const span = { ...e, start_at: '2026-12-01T00:00:00Z', end_at: '2027-02-01T00:00:00Z' }
+  assert.deepEqual(placement(span, '2026-12-20', 35), { start: 0, end: 34, point: false, continuesBefore: true, continuesAfter: true })
+})
