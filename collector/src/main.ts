@@ -4,24 +4,35 @@
 import { createHash } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import * as db from './db.ts'
-import { extractByClaude, extractByRules, isScheduleTitle, offsetOf } from './extract.ts'
+import { extractByClaude, extractByGemini, extractByRules, isScheduleTitle, offsetOf } from './extract.ts'
 import { listPosts, postBody } from './hoyolab.ts'
 import type { Extracted, Post, Source } from './types.ts'
 import { check, resolveAfterUpdate } from './validate.ts'
 
 const DRY = process.argv.includes('--dry-run')
-const USE_CLAUDE = Boolean(process.env.ANTHROPIC_API_KEY)
+// 키가 있는 쪽을 쓴다: Claude → Gemini → 규칙
+const LLM = process.env.ANTHROPIC_API_KEY ? { name: 'Claude', run: extractByClaude }
+  : process.env.GEMINI_API_KEY ? { name: 'Gemini', run: extractByGemini }
+  : null
 const PARSERS: Record<string, { list: (url: string) => Promise<Post[]>; body: (id: string) => Promise<string> }> = {
   hoyolab: { list: listPosts, body: postBody },
 }
 const MAX_AGE = 30 * 864e5 // 30일 넘은 글은 다시 보지 않음 (raw_posts 보관 기간과 같게)
 const PAUSE = 1500 // 요청 사이 간격(ms)
+// shortcut: Gemini 무료 등급의 분당 한도(약 10회)를 넘지 않게 호출 사이 6초. 유료로 바꾸면 줄인다.
+const LLM_PAUSE = LLM?.name === 'Gemini' ? 6000 : 0
 
 async function extract(s: Source, p: Post, body: string): Promise<Extracted[]> {
   const serverOffset = offsetOf(s.timezone, new Date(p.published_at))
-  return USE_CLAUDE
-    ? extractByClaude({ game: s.game_name, title: p.title, body, publishedAt: p.published_at, serverOffset })
-    : extractByRules(p.title, body, serverOffset)
+  if (!LLM) return extractByRules(p.title, body, serverOffset)
+  try {
+    await sleep(LLM_PAUSE)
+    return await LLM.run({ game: s.game_name, title: p.title, body, publishedAt: p.published_at, serverOffset })
+  } catch (err) {
+    // 무료 한도 초과(429) 등으로 실패하면 이 글은 규칙으로 뽑는다 (결과는 신뢰도가 낮아 draft로 숨겨짐)
+    console.warn(`  ${LLM.name} 추출 실패, 규칙으로 대체: ${p.title}: ${(err as Error).message.slice(0, 200)}`)
+    return extractByRules(p.title, body, serverOffset)
+  }
 }
 
 async function alert(text: string) {
@@ -35,6 +46,7 @@ async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source) 
   if (!parser) throw new Error(`파서 없음: ${s.parser_key}`)
   const posts = (await parser.list(s.url)).filter((p) => Date.now() - Date.parse(p.published_at) < MAX_AGE)
   let fresh = 0
+  const maints: { end_at: string }[] = conn ? await db.recentMaintenances(conn, s.game_id) : []
   for (const p of posts) {
     const hash = createHash('sha256').update(`${p.title}\n${p.version}`).digest('hex')
     if (conn && (await db.seenPost(conn, s.id, p.external_id)) === hash) continue
@@ -50,8 +62,8 @@ async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source) 
     }
     try {
       let items = await extract(s, p, body)
-      const maints = [...items.filter((e) => e.type === 'maintenance'), ...(conn ? await db.recentMaintenances(conn, s.game_id) : [])]
-      items = resolveAfterUpdate(items, maints)
+      maints.unshift(...items.filter((e) => e.type === 'maintenance'))
+      items = resolveAfterUpdate(items, maints, p.published_at)
       for (const e of items) {
         const v = check(e, p.published_at)
         if (DRY) console.log(`  ${v.publish ? '게시' : '숨김'} [${e.type}] ${e.title} | ${e.start_at} ~ ${e.end_at} | ${e.confidence}${v.reason ? ` (${v.reason})` : ''}`)
@@ -69,7 +81,7 @@ async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source) 
 }
 
 async function main() {
-  if (!USE_CLAUDE) console.warn('ANTHROPIC_API_KEY가 없어 규칙 추출만 합니다. 결과는 모두 숨김(draft)으로 저장됩니다.')
+  console.log(LLM ? `일정 추출: ${LLM.name}` : 'LLM 키(ANTHROPIC_API_KEY 또는 GEMINI_API_KEY)가 없어 규칙 추출만 합니다. 결과는 모두 숨김(draft)으로 저장됩니다.')
 
   if (DRY) {
     const hoyo = (gid: number, game_name: string): Source => ({

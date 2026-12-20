@@ -42,12 +42,12 @@ npm test         # 분류·추출·검증 테스트
 1. `sources`에서 돌 차례(`interval_min` 경과)인 소스를 고른다.
 2. 공지 목록을 받아, 처음 보거나 수정된 글만 본문을 가져와 `raw_posts`에 저장한다 (요청 사이 1.5초).
 3. 제목 키워드로 일정 공지만 고른다.
-4. Claude Haiku(`claude-haiku-5-5`)가 본문에서 일정을 JSON으로 뽑는다. `ANTHROPIC_API_KEY`가 없으면 "날짜 ~ 날짜" 규칙으로만 뽑는다.
+4. LLM이 본문에서 일정을 JSON으로 뽑는다. `ANTHROPIC_API_KEY`가 있으면 Claude Haiku(`claude-haiku-5-5`), 없고 `GEMINI_API_KEY`가 있으면 Gemini(기본 `gemini-3.5-flash-lite`, 무료 등급 가능)를 쓴다. 둘 다 없거나 호출이 실패(무료 한도 초과 등)하면 "날짜 ~ 날짜" 규칙으로 뽑는다.
 5. "업데이트 후 ~" 시작은 같은 날 점검 종료 시각으로 채운다.
 6. 검증(신뢰도 0.8 이상, 기간 90일 이하, 게시일 근처 날짜)을 통과하면 `published`, 아니면 `draft`로 저장한다.
 7. 기간이 지난 데이터를 지운다 (일정 90일, 원문·실행 기록 30일).
 
-GitHub Actions(`.github/workflows/collect.yml`)가 3시간마다 실행하며, 저장소 Settings → Secrets에 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY`(, 선택 `DISCORD_WEBHOOK_URL`)를 넣어야 한다. 같은 소스가 3번 연속 실패하면 디스코드로 알린다.
+GitHub Actions(`.github/workflows/collect.yml`)가 3시간마다 실행하며, 저장소 Settings → Secrets에 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY` 또는 `GEMINI_API_KEY`(, 선택 `DISCORD_WEBHOOK_URL`)를 넣어야 한다. 같은 소스가 3번 연속 실패하면 디스코드로 알린다.
 
 현재 소스: HoYoLAB 공지 (원신, 붕괴: 스타레일, 젠레스 존 제로). 다른 게임은 `collector/src/`에 파서를 추가하고 `sources`에 행을 넣는다.
 
