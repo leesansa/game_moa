@@ -1,12 +1,13 @@
 // 게임 모아 수집기: 기획서 6장의 9단계를 한 번 실행한다.
 //   npm start            DB의 sources를 돌며 수집·추출·저장·삭제
-//   npm run dry          DB 없이 HoYoLAB 3개 게임 최근 공지를 추출해 화면에 출력만 함
+//   npm run dry [게임]   DB 없이 최근 공지를 추출해 화면에 출력만 함 (예: npm run dry 니케)
 import { createHash } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import * as db from './db.ts'
 import { extractByClaude, extractByGemini, extractByRules, isScheduleTitle, offsetOf } from './extract.ts'
 import { listPosts, postBody } from './hoyolab.ts'
-import type { Extracted, Post, Source } from './types.ts'
+import { daumCafe, nexon, nikke, stove, wuwa } from './sites.ts'
+import type { Extracted, Parser, Post, Source } from './types.ts'
 import { check, resolveAfterUpdate } from './validate.ts'
 
 const DRY = process.argv.includes('--dry-run')
@@ -14,9 +15,7 @@ const DRY = process.argv.includes('--dry-run')
 const LLM = process.env.ANTHROPIC_API_KEY ? { name: 'Claude', run: extractByClaude }
   : process.env.GEMINI_API_KEY ? { name: 'Gemini', run: extractByGemini }
   : null
-const PARSERS: Record<string, { list: (url: string) => Promise<Post[]>; body: (id: string) => Promise<string> }> = {
-  hoyolab: { list: listPosts, body: postBody },
-}
+const PARSERS: Record<string, Parser> = { hoyolab: { list: listPosts, body: postBody }, wuwa, nexon, stove, nikke, daum_cafe: daumCafe }
 const MAX_AGE = 30 * 864e5 // 30일 넘은 글은 다시 보지 않음 (raw_posts 보관 기간과 같게)
 const PAUSE = 1500 // 요청 사이 간격(ms)
 // shortcut: Gemini 무료 등급의 분당 한도(약 10회)를 넘지 않게 호출 사이 6초. 유료로 바꾸면 줄인다.
@@ -24,14 +23,14 @@ const LLM_PAUSE = LLM?.name === 'Gemini' ? 6000 : 0
 
 async function extract(s: Source, p: Post, body: string): Promise<Extracted[]> {
   const serverOffset = offsetOf(s.timezone, new Date(p.published_at))
-  if (!LLM) return extractByRules(p.title, body, serverOffset)
+  if (!LLM) return extractByRules(p.title, body, serverOffset, p.published_at)
   try {
     await sleep(LLM_PAUSE)
     return await LLM.run({ game: s.game_name, title: p.title, body, publishedAt: p.published_at, serverOffset })
   } catch (err) {
     // 무료 한도 초과(429) 등으로 실패하면 이 글은 규칙으로 뽑는다 (결과는 신뢰도가 낮아 draft로 숨겨짐)
     console.warn(`  ${LLM.name} 추출 실패, 규칙으로 대체: ${p.title}: ${(err as Error).message.slice(0, 200)}`)
-    return extractByRules(p.title, body, serverOffset)
+    return extractByRules(p.title, body, serverOffset, p.published_at)
   }
 }
 
@@ -41,19 +40,18 @@ async function alert(text: string) {
   if (hook) await fetch(hook, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content: `[게임 모아 수집기] ${text}` }) }).catch(() => {})
 }
 
-async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source) {
+async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source, maints: { end_at: string }[]) {
   const parser = PARSERS[s.parser_key]
   if (!parser) throw new Error(`파서 없음: ${s.parser_key}`)
   const posts = (await parser.list(s.url)).filter((p) => Date.now() - Date.parse(p.published_at) < MAX_AGE)
   let fresh = 0
-  const maints: { end_at: string }[] = conn ? await db.recentMaintenances(conn, s.game_id) : []
   for (const p of posts) {
     const hash = createHash('sha256').update(`${p.title}\n${p.version}`).digest('hex')
     if (conn && (await db.seenPost(conn, s.id, p.external_id)) === hash) continue
     const schedule = isScheduleTitle(p.title)
     if (DRY && !schedule) continue
-    await sleep(PAUSE)
-    const body = await parser.body(p.external_id)
+    if (schedule) await sleep(PAUSE)
+    const body = schedule ? await parser.body(p.external_id) : ''
     fresh++
     const rawId = conn ? await db.saveRawPost(conn, s.id, p, body, hash) : 0
     if (!schedule) {
@@ -62,7 +60,7 @@ async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source) 
     }
     try {
       let items = await extract(s, p, body)
-      maints.unshift(...items.filter((e) => e.type === 'maintenance'))
+      maints.unshift(...items.filter((e) => e.type === 'maintenance' && check(e, p.published_at).publish)) // 추측한 점검 시각은 다른 일정에 쓰지 않음
       items = resolveAfterUpdate(items, maints, p.published_at)
       for (const e of items) {
         // DB 제약(end_at >= start_at)에 걸려 같은 공지의 나머지 일정까지 막지 않게, 날짜가 잘못된 일정만 버림
@@ -89,13 +87,27 @@ async function main() {
   console.log(LLM ? `일정 추출: ${LLM.name}` : 'LLM 키(ANTHROPIC_API_KEY 또는 GEMINI_API_KEY)가 없어 규칙 추출만 합니다. 결과는 모두 숨김(draft)으로 저장됩니다.')
 
   if (DRY) {
-    const hoyo = (gid: number, game_name: string): Source => ({
-      id: 0, game_id: 0, game_name, timezone: 'Asia/Shanghai', kind: 'hoyolab', parser_key: 'hoyolab',
-      url: `https://bbs-api-os.hoyolab.com/community/post/wapi/getNewsList?gids=${gid}&page_size=15&type=1`,
-    })
-    for (const s of [hoyo(2, '원신'), hoyo(6, '붕괴: 스타레일'), hoyo(8, '젠레스 존 제로')]) {
-      console.log(`\n== ${s.game_name}`)
-      await runSource(null, s)
+    const hoyo = (gid: number) => `https://bbs-api-os.hoyolab.com/community/post/wapi/getNewsList?gids=${gid}&page_size=15&type=1`
+    const ba = (board: number) => `https://forum.nexon.com/api/v1/board/${board}/threads?alias=bluearchive&pageNo=1&paginationType=PAGING&pageSize=15&blockSize=5`
+    const e7 = (board: number) => `https://api.onstove.com/cwms/v3.0/article_group/BOARD/${board}/article/list?sort_type_code=LATEST&page=1&size=15`
+    // supabase/seed.sql의 sources와 같은 목록
+    const list: [string, string, string[]][] = [
+      ['원신', 'hoyolab', [hoyo(2)]],
+      ['붕괴: 스타레일', 'hoyolab', [hoyo(6)]],
+      ['젠레스 존 제로', 'hoyolab', [hoyo(8)]],
+      ['명조: 워더링 웨이브', 'wuwa', ['https://hw-media-cdn-mingchao.kurogame.com/akiwebsite/website2.0/json/G152/kr/ArticleMenu.json']],
+      ['블루 아카이브', 'nexon', [ba(1076)]],
+      ['승리의 여신: 니케', 'nikke', ['https://nikke-kr.com/news.html']],
+      ['우마무스메', 'daum_cafe', ['https://m.cafe.daum.net/umamusume-kor/ZBhu']],
+      ['에픽세븐', 'stove', [e7(995), e7(997), e7(1000)]],
+    ]
+    const only = process.argv.slice(2).find((a) => !a.startsWith('--'))
+    for (const [game_name, parser_key, urls] of list.filter(([g]) => !only || g.includes(only))) {
+      const maints: { end_at: string }[] = []
+      for (const url of urls) {
+        console.log(`\n== ${game_name} ${url}`)
+        await runSource(null, { id: 0, game_id: 0, game_name, timezone: parser_key === 'hoyolab' ? 'Asia/Shanghai' : 'Asia/Seoul', kind: 'site', parser_key, url }, maints)
+      }
     }
     return
   }
@@ -104,7 +116,7 @@ async function main() {
   for (const s of await db.dueSources(conn)) {
     const runId = await db.startRun(conn, s.id)
     try {
-      const fresh = await runSource(conn, s)
+      const fresh = await runSource(conn, s, await db.recentMaintenances(conn, s.game_id))
       await db.markSource(conn, s, true)
       await db.finishRun(conn, runId, { ok: true, new_posts: fresh })
       console.log(`${s.game_name} (${s.kind}): 새 글 ${fresh}건`)

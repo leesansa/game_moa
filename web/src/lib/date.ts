@@ -20,10 +20,11 @@ export const isYmd = (s: unknown): s is string =>
 // '12.03'
 export const md = (ymd: string) => `${Number(ymd.slice(5, 7))}.${ymd.slice(8)}`
 
-// '12.03 11:00' (KST)
+// '12.03 11:00' (KST). 0시 정각은 '12.03': 수집기가 시작 시각을 모를 때 0시로 저장한다
 export const mdhm = (iso: string) => {
   const s = new Date(Date.parse(iso) + KST).toISOString()
-  return `${md(s.slice(0, 10))} ${s.slice(11, 16)}`
+  const hm = s.slice(11, 16)
+  return md(s.slice(0, 10)) + (hm === '00:00' ? '' : ` ${hm}`)
 }
 
 // 종료까지 남은 시간: 24시간 안이면 시간 단위

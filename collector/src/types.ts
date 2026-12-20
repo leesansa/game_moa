@@ -10,6 +10,9 @@ export type Post = {
   version: string // 수정 감지용 (수정 시각 등)
 }
 
+// 소스별 수집기: 공지 목록과 글 하나의 본문
+export type Parser = { list: (url: string) => Promise<Post[]>; body: (id: string) => Promise<string> }
+
 // 추출한 일정 (DB events 행이 되기 전)
 export type Extracted = {
   type: EventType
@@ -17,6 +20,7 @@ export type Extracted = {
   start_at: string // ISO 8601, 시간대 포함
   end_at: string
   start_after_update: boolean // "업데이트 후 ~"처럼 시작이 점검 종료에 맞물린 경우
+  update_day_known?: boolean // "12월 8일 점검 후"처럼 업데이트 날짜는 본문에 있는 경우
   confidence: number
 }
 
