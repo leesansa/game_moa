@@ -24,6 +24,17 @@ export function imageSize(b: Buffer): [number, number] | null {
 // 달력 배너로 쓸 만한 크기인지: 아이콘, 얇은 머리띠 그림, 세로로 긴 안내 그림을 거른다
 export const fitsBanner = ([w, h]: [number, number]) => w >= 400 && h >= 180 && w / h >= 1.2 && w / h <= 4.5
 
+// 글자를 읽을 그림 파일. GIF는 Gemini가 받지 않는다.
+export async function fetchImage(url: string) {
+  if (!url.startsWith('https://')) return null
+  const r = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(20_000) })
+  if (r.status === 404) return null // 지워진 그림은 다시 시도해도 없다
+  if (!r.ok) throw new Error(`그림 ${r.status}: ${url}`)
+  const mimeType = r.headers.get('content-type')?.split(';')[0] ?? ''
+  const data = Buffer.from(await r.arrayBuffer())
+  return /^image\/(png|jpeg|webp)$/.test(mimeType) && data.length < 10e6 ? { mimeType, data: data.toString('base64') } : null
+}
+
 const seen = new Map<string, boolean>()
 // 배너로 쓸 수 있는 그림이면 그 주소를, 아니면 null을 돌려준다
 export async function usableImage(url: string | null | undefined) {

@@ -1,8 +1,9 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { ApiError, GoogleGenAI } from '@google/genai'
+import { ApiError, GoogleGenAI, type ContentListUnion } from '@google/genai'
 import { z } from 'zod'
+import { fetchImage } from './image.ts'
 import { EVENT_TYPES, type EventType, type Extracted } from './types.ts'
 
 // 1단계: 제목으로 일정이 들어 있을 만한 공지만 고른다 (기획서 6장 5단계)
@@ -178,15 +179,15 @@ export async function extractByClaude(input: ExtractInput): Promise<Extracted[]>
 // 모델은 GEMINI_MODEL로 바꿀 수 있다.
 let gemini: GoogleGenAI | undefined
 
-export async function extractByGemini(input: ExtractInput, retries = 2): Promise<Extracted[]> {
+async function askGemini<T>(system: string, contents: ContentListUnion, schema: z.ZodType<T>, retries = 2): Promise<T> {
   gemini ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
   const res = await gemini.models.generateContent({
     model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
-    contents: userText(input),
+    contents,
     config: {
-      systemInstruction: SYSTEM,
+      systemInstruction: system,
       responseMimeType: 'application/json',
-      responseJsonSchema: z.toJSONSchema(Schema),
+      responseJsonSchema: z.toJSONSchema(schema),
       temperature: 0,
     },
   }).catch(async (err) => {
@@ -195,8 +196,32 @@ export async function extractByGemini(input: ExtractInput, retries = 2): Promise
     await sleep(20_000)
     return null
   })
-  if (!res) return extractByGemini(input, retries - 1)
+  if (!res) return askGemini(system, contents, schema, retries - 1)
   if (!res.text) throw new Error(`Gemini 응답 없음: ${res.candidates?.[0]?.finishReason ?? '사유 없음'}`)
   // 스키마를 지정해도 한 번 더 검사한다 (모델 출력은 신뢰 경계 밖)
-  return clean(Schema.parse(JSON.parse(res.text)).events, input)
+  return schema.parse(JSON.parse(res.text))
+}
+
+export const extractByGemini = async (input: ExtractInput) => clean((await askGemini(SYSTEM, userText(input), Schema)).events, input)
+
+// 글이 거의 없이 그림으로만 일정을 알리는 공지 (원신 "이벤트 알림", 스타레일 "한눈에 보기" 등)
+export const isImagePost = (body: string) => imagesOf(body).length > 0 && body.replace(IMAGE, '').trim().length < 400
+
+const READ = `게임 공지 그림에 적힌 글자를 그대로 옮겨 적는다.
+- 그림 순서대로, 그림마다 항목 제목과 기간을 한 줄에 하나씩 적는다.
+- 날짜, 시각, "(한국 시간)", "(서버 시간)", "업데이트 후" 같은 표기는 한 글자도 바꾸거나 빼지 않는다.
+- 그림에 없는 글자를 채우거나 추측하지 않는다. 글자가 없는 그림은 빈 문자열로 둔다.`
+
+// 그림 속 글자를 그 그림 바로 앞에 넣어, 글 공지와 똑같이 추출하고 검증할 수 있게 한다.
+// shortcut: 그림 읽기는 Gemini로만 한다. Claude로 추출해도 GEMINI_API_KEY가 없으면 그림은 건너뛴다.
+export async function readImages(body: string): Promise<string> {
+  let out = body
+  for (const url of imagesOf(body).slice(0, 15)) {
+    const image = await fetchImage(url)
+    if (!image) continue
+    await sleep(6000) // 무료 등급의 분당 한도
+    const { text } = await askGemini(READ, [{ inlineData: image }], z.object({ text: z.string() }))
+    if (text.trim()) out = out.replace(`[그림:${url}]`, (m) => `${text.trim()}\n${m}`)
+  }
+  return out
 }

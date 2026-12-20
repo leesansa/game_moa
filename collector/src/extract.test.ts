@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clean, cleanTitle, imagesOf, extractByRules, isScheduleTitle, normalizeTimes, numberImages, offsetOf } from './extract.ts'
+import { sameTitle } from './db.ts'
+import { clean, cleanTitle, imagesOf, extractByRules, isImagePost, isScheduleTitle, normalizeTimes, numberImages, offsetOf } from './extract.ts'
 import { check, resolveAfterUpdate } from './validate.ts'
 import { htmlToText, withCover } from './hoyolab.ts'
 import { fitsBanner, imageSize } from './image.ts'
@@ -167,4 +168,19 @@ test('날짜만 공지된 업데이트는 공지에 있는 날짜일 때만 게�
   assert.equal(conf({ ...e, type: 'event' }), 0.5)
   assert.equal(conf({ ...e, type: 'maintenance' }), 0.5) // 점검 종료는 다른 일정의 시작을 채우므로 시각이 있어야 한다
   assert.equal(conf({ ...e, start_at: '2026-12-31T00:00:00+09:00', end_at: '2026-12-31T23:59:00+09:00' }), 0.5)
+})
+
+test('글이 거의 없는 그림 공지만 그림을 읽는다', () => {
+  assert.equal(isImagePost('4.8 버전 이벤트를 살펴볼까요!\n[그림:https://a.com/1.jpg]'), true)
+  assert.equal(isImagePost(`${'이벤트 안내 '.repeat(100)}\n[그림:https://a.com/1.jpg]`), false)
+  assert.equal(isImagePost('점검 안내'), false)
+})
+
+test('미리보기와 본 공지의 제목이 달라도 같은 일정으로 본다', () => {
+  assert.equal(sameTitle('종말의 환영', '종말의 환영•항법과 어둠'), true)
+  assert.equal(sameTitle('4.8 버전 무명의 공훈', '무명의 공훈'), true)
+  assert.equal(sameTitle('기원: 극야의 첫 여명', '극야의 첫 여명 캐릭터 기원'), true)
+  assert.equal(sameTitle('이벤트 1차', '이벤트 11차'), false)
+  assert.equal(sameTitle('경계의 순환 I', '경계의 순환 II'), false)
+  assert.equal(sameTitle('결집된 명심: 아케론', '결집된 명심: 경원'), false)
 })

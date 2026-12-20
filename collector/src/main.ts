@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import * as db from './db.ts'
-import { extractByClaude, extractByGemini, extractByRules, imagesOf, isScheduleTitle, offsetOf } from './extract.ts'
+import { extractByClaude, extractByGemini, extractByRules, imagesOf, isImagePost, isScheduleTitle, offsetOf, readImages } from './extract.ts'
 import { usableImage } from './image.ts'
 import { listPosts, postBody } from './hoyolab.ts'
 import { daumCafe, nexon, nikke, stove, wuwa } from './sites.ts'
@@ -60,7 +60,9 @@ async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source, 
       continue
     }
     try {
-      let items = await extract(s, p, body)
+      const text = process.env.GEMINI_API_KEY && isImagePost(body) ? await readImages(body) : body
+      if (DRY && text !== body) console.log(`  그림에서 읽음: ${p.title} (${text.length - body.length}자)`)
+      let items = await extract(s, p, text)
       maints.unshift(...items.filter((e) => e.type === 'maintenance' && check(e, p.published_at).publish)) // 추측한 점검 시각은 다른 일정에 쓰지 않음
       items = resolveAfterUpdate(items, maints, p.published_at)
       for (const e of items) {
