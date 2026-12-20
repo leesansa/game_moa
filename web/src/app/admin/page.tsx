@@ -2,7 +2,7 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import { AdminNav } from '@/components/admin/AdminNav'
 import { EventForm } from '@/components/admin/forms'
-import { EmptyState, GameDot, SourceLink, TypeBadge } from '@/components/ScheduleUI'
+import { EmptyState, GameIcon, SourceLink, TypeBadge } from '@/components/ScheduleUI'
 import { requestTime } from '@/lib/date'
 import { kstInput } from '@/lib/admin-form'
 import { requireAdmin } from '@/lib/supabase'
@@ -35,7 +35,7 @@ async function Events({ searchParams }: { searchParams: Promise<Params> }) {
   const page = Math.max(1, Math.trunc(Number(one('page'))) || 1)
   const now = new Date(requestTime()).toISOString()
 
-  const { data, error } = await sb.from('games').select('id, slug, name, color').order('sort')
+  const { data, error } = await sb.from('games').select('id, slug, name, color, icon_url').order('sort')
   if (error) throw new Error(`games 조회 실패: ${error.message}`)
   const games: Game[] = data
   const gameId = games.find((g) => g.slug === game)?.id
@@ -43,7 +43,7 @@ async function Events({ searchParams }: { searchParams: Promise<Params> }) {
   const filtered = (s: string) => {
     let query = sb
       .from('events')
-      .select('id, game_id, type, title, start_at, end_at, source_url, status, confidence, collected_title', { count: 'exact' })
+      .select('id, game_id, type, title, start_at, end_at, source_url, image_url, status, confidence, collected_title', { count: 'exact' })
       .eq('status', s)
     if (gameId) query = query.eq('game_id', gameId)
     if (q) query = query.ilike('title', `%${q.replace(/[\\%_]/g, '\\$&')}%`)
@@ -95,7 +95,7 @@ async function Events({ searchParams }: { searchParams: Promise<Params> }) {
                 <details>
                   <summary className="cursor-pointer px-4 py-3">
                     <span className="inline-flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-2 gap-y-1 align-middle">
-                      {g && <GameDot color={g.color} />}
+                      {g && <GameIcon game={g} />}
                       <span className="text-xs text-muted">{g?.name}</span>
                       <TypeBadge type={e.type} />
                       <span className="text-sm font-semibold [overflow-wrap:anywhere]">{e.title}</span>

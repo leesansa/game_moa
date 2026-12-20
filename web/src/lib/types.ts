@@ -9,7 +9,7 @@ export const TYPE_LABEL: Record<EventType, string> = {
   coupon: '쿠폰',
 }
 
-export type Game = { id: number; slug: string; name: string; color: string }
+export type Game = { id: number; slug: string; name: string; color: string; icon_url: string | null }
 
 export type GameEvent = {
   id: number
@@ -19,4 +19,5 @@ export type GameEvent = {
   start_at: string
   end_at: string
   source_url: string | null
+  image_url: string | null
 }

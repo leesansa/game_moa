@@ -73,7 +73,7 @@ export async function saveEvent(
 ) {
   const iso = (t: string) => new Date(t).toISOString()
   const same = `raw_post_id.eq.${e.raw_post_id},and(start_at.lte.${iso(e.end_at)},end_at.gte.${iso(e.start_at)})`
-  const find = () => db.from('events').select('id, version, status, collected_title').eq('game_id', e.game_id).or(same).limit(1)
+  const find = () => db.from('events').select('id, version, status, collected_title, image_url').eq('game_id', e.game_id).or(same).limit(1)
   const old = must(
     await (e.type === 'maintenance' ? find().eq('type', e.type).eq('start_at', e.start_at) : find().eq('type', e.type).eq('title', e.title)).maybeSingle(),
     'events 조회',
@@ -89,6 +89,8 @@ export async function saveEvent(
     title: e.title,
     start_at: e.start_at,
     end_at: e.end_at,
+    // 여러 일정을 묶은 공지의 대표 그림은, 이미 있는 그림을 덮지 않는다
+    image_url: e.image_url ?? old?.image_url ?? e.cover_url ?? null,
     confidence: e.confidence,
     status: e.status,
     updated_at: new Date().toISOString(),

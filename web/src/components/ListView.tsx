@@ -1,7 +1,7 @@
 import { kstDate, mdhm } from '@/lib/date'
 import type { Game, GameEvent } from '@/lib/types'
 import { eventState, groupEvents } from './schedule'
-import { EmptyState, EventStatus, GameDot, SourceLink, TypeBadge } from './ScheduleUI'
+import { EmptyState, EventStatus, GameIcon, SourceLink, TypeBadge } from './ScheduleUI'
 
 // 요청 시각을 공유해 달력과 목록의 마감 판단을 일치시킨다.
 export function ListView({ games, events, now }: { games: Game[]; events: GameEvent[]; now: number }) {
@@ -16,7 +16,7 @@ export function ListView({ games, events, now }: { games: Game[]; events: GameEv
       <li key={event.id} className={`relative px-4 py-4 sm:px-5 ${state.kind === 'ended' ? 'bg-soft/50 text-muted' : state.urgent ? 'bg-alert-soft' : 'bg-surface'} first:rounded-t-xl last:rounded-b-xl`}>
         {state.urgent && <span aria-hidden="true" className="absolute inset-y-4 left-0 w-0.5 rounded-r bg-alert" />}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-          {game && <GameDot color={game.color} />}
+          {game && <GameIcon game={game} />}
           <span>{game?.name ?? '게임'}</span>
           <TypeBadge type={event.type} />
           {point && <span className="text-[11px]">◇ 하루 일정</span>}

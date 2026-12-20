@@ -37,6 +37,7 @@ export function EventForm({ games, event }: { games: Game[]; event?: GameEvent &
     start_at: kstInput(event.start_at),
     end_at: kstInput(event.end_at),
     source_url: event.source_url ?? '',
+    image_url: event.image_url ?? '',
   })
   return (
     <form key={state.n} action={action} className="grid gap-4 sm:grid-cols-2">
@@ -56,6 +57,7 @@ export function EventForm({ games, event }: { games: Game[]; event?: GameEvent &
       <label className={label}>시작 (한국 시간, 0시면 날짜만 표시)<input name="start_at" type="datetime-local" required defaultValue={v?.start_at} className={input} /></label>
       <label className={label}>종료 (한국 시간)<input name="end_at" type="datetime-local" required defaultValue={v?.end_at} className={input} /></label>
       <label className={`${label} sm:col-span-2`}>원문 주소 (선택)<input name="source_url" type="url" defaultValue={v?.source_url} className={input} /></label>
+      <label className={`${label} sm:col-span-2`}>일러스트 주소 (선택, 공식 채널·유튜브 썸네일·네이버 라운지 이미지)<input name="image_url" type="url" defaultValue={v?.image_url} className={input} /></label>
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
         {!event && <button disabled={pending} className={primary}>추가하고 게시</button>}
         {event && <button name="intent" value="save" disabled={pending} className={event.status === 'published' ? primary : plain}>저장</button>}
@@ -79,6 +81,7 @@ export function GameForm({ game }: { game?: AdminGame }) {
       <label className={label}>게임사<input name="publisher" required maxLength={40} defaultValue={v?.publisher ?? game?.publisher} className={input} /></label>
       <label className={label}>주소 이름 (영문 소문자·숫자·-)<input name="slug" required maxLength={30} defaultValue={v?.slug ?? game?.slug} className={input} /></label>
       <label className={label}>색<input name="color" type="color" defaultValue={v?.color ?? game?.color ?? '#64748b'} className={`${input} p-1`} /></label>
+      <label className={label}>아이콘 주소 (Google Play 이미지)<input name="icon_url" type="url" defaultValue={v?.icon_url ?? game?.icon_url ?? ''} className={input} /></label>
       <label className={label}>표시 순서<input name="sort" type="number" step="1" defaultValue={v?.sort ?? game?.sort ?? 0} className={input} /></label>
       <label className={label}>공지의 서버 시간대
         <select name="timezone" defaultValue={v?.timezone ?? game?.timezone ?? 'Asia/Seoul'} className={input}>

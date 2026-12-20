@@ -1,10 +1,17 @@
 import type { CSSProperties } from 'react'
-import type { GameEvent } from '@/lib/types'
+import Image from 'next/image'
+import { showable } from '@/lib/image-hosts'
+import type { Game, GameEvent } from '@/lib/types'
 import { TYPE_LABEL } from '@/lib/types'
 import { eventState } from './schedule'
 
-export function GameDot({ color }: { color: string }) {
-  return <span aria-hidden="true" className="inline-block size-2.5 shrink-0 rounded-sm border border-ink/30 bg-[var(--game)]" style={{ '--game': color } as CSSProperties} />
+// 공식 앱 아이콘. 없으면 게임 색 위에 첫 글자. 이름을 늘 옆에 적으므로 대체 글은 비운다.
+export function GameIcon({ game, className = 'size-6' }: { game: Game; className?: string }) {
+  return (
+    <span aria-hidden="true" className={`relative grid shrink-0 place-items-center overflow-hidden rounded-[22%] bg-[var(--game)] text-xs font-bold text-white ${className}`} style={{ '--game': game.color } as CSSProperties}>
+      {showable(game.icon_url) ? <Image src={game.icon_url} alt="" fill sizes="64px" className="object-cover" /> : game.name[0]}
+    </span>
+  )
 }
 
 export function EventStatus({ event, now }: { event: GameEvent; now: number }) {
@@ -18,7 +25,7 @@ export function EventStatus({ event, now }: { event: GameEvent; now: number }) {
 }
 
 export function TypeBadge({ type }: { type: GameEvent['type'] }) {
-  return <span className="inline-flex shrink-0 rounded border border-line bg-soft px-1.5 py-0.5 text-[10px] leading-4 font-medium text-muted">{TYPE_LABEL[type]}</span>
+  return <span className="inline-flex shrink-0 rounded border border-line bg-soft px-1.5 py-0.5 text-xs leading-4 font-medium text-muted">{TYPE_LABEL[type]}</span>
 }
 
 export function SourceLink({ event }: { event: GameEvent }) {

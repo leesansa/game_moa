@@ -10,9 +10,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="ko"
+      suppressHydrationWarning
       className="h-full antialiased"
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {/* 저장한 화면 모드를 첫 화면이 그려지기 전에 적용한다 */}
+        <script dangerouslySetInnerHTML={{ __html: "try{const t=localStorage.getItem('game-moa:theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch{}" }} />
+        {children}
+      </body>
     </html>
   );
 }

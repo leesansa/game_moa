@@ -15,6 +15,20 @@ insert into games (slug, name, publisher, color, sort) values
   ('epicseven',   '에픽세븐',           '스마일게이트',    '#f97316', 10)
 on conflict (slug) do nothing;
 
+-- 공식 앱 아이콘 (Google Play)
+update games g set icon_url = 'https://play-lh.googleusercontent.com/' || v.path from (values
+  ('genshin', 'YQqyKaXX-63krqsfIzUEJWUWLINxcb5tbS6QVySdxbS7eZV7YB2dUjUvX27xA0TIGtfxQ5v-tQjwlT5tTB-O'),
+  ('hsr', 'aWrGocSA7hEuk1qAPe7L4T57LvLKrwwH26cK2_LOqxRQMQX7j3uHYojC-EKWgYEV2PdrmE0ahqvvhLhXrAGk6Q'),
+  ('zzz', 'N8j-t_IXvDvqFzN3U_19OJPIyAHHgljwVa7TMyCYpdRXRykalU3HKq9u9oPnzDXEkUOX1yyuX16yuWNDrUC_Uw'),
+  ('wuwa', 'S4HjezIFmL17FpPu7Z8VzxZvFMABYUjfLkcrDSEKxpjCYIL3tWLQK76_16SDOTiZlVHm_KeoMawvC7BPcyW_'),
+  ('bluearchive', 'vlVAv0UGD-knTIap84gJDkKZlnZjzhgYdAU3W6mRVkzIjc-rxtRcy5EHud3Om2haqzqW9-73AjYnYiuSluy39S4'),
+  ('nikke', 'JK5mejs0bVT_9613gCxNfCjRw_m3JiQ4wC8B8Kt471yu7ThFQazVkCLTfPZ81hnenft7ilaE-qSwVGpQT6sEFcY'),
+  ('arknights', 'fhgbWvrtqYEYlJiRI2Bk-__-4p2dx4VPVI-LZZ0Dz7sUWnw5EIu3g8Pitr6qmLRzI8yog8PJvFnm97GA0jg'),
+  ('umamusume', 'pcsb/AEecphZE6hNH3OkdUZPQrlS0ALxePp2HlLcU6is-bJ8tO1Ch5lFADSwJinE2nZByYG0Mo7CTjYs3U0_f6lYDJf0-OEXPYu1OLWsP'),
+  ('trickcal', 'OCiuBv70Dnuw9wcGet3EtTUF2nEkS1vhYYkvOahe9-MmKg6EhxGkf-9ZVxnWIJXflQSmfOIjTcaSbwJSJyuzHA'),
+  ('epicseven', 'wL6DsSkRWI0TxT2ikzBXGvpp1w1L1IXqV5LlUUhhuVS3angPMPksWTzlDmwrcuX3Pd7Ei63kvv55Q5JyvM9_GME')
+) as v(slug, path) where g.slug = v.slug and g.icon_url is null;
+
 -- 오늘 기준 상대 날짜라 언제 실행해도 달력에 보인다.
 insert into events (game_id, type, title, start_at, end_at, status, source_url)
 select g.id, e.type::event_type, e.title, now() + e.s, now() + e.e, 'published', null

@@ -4,11 +4,11 @@ import type { Game, GameEvent, EventType } from './types'
 // Supabase 키가 없을 때만 쓰는 예시 데이터 (supabase/seed.sql과 같은 게임·비슷한 일정).
 // 표시 범위 첫날(from) 기준 상대 날짜라 어느 주를 열어도 보인다.
 const games: Game[] = [
-  { id: 1, slug: 'genshin', name: '원신', color: '#3b82f6' },
-  { id: 2, slug: 'hsr', name: '붕괴: 스타레일', color: '#8b5cf6' },
-  { id: 4, slug: 'wuwa', name: '명조: 워더링 웨이브', color: '#14b8a6' },
-  { id: 5, slug: 'bluearchive', name: '블루 아카이브', color: '#0ea5e9' },
-  { id: 6, slug: 'nikke', name: '승리의 여신: 니케', color: '#ef4444' },
+  { id: 1, slug: 'genshin', name: '원신', color: '#3b82f6', icon_url: null },
+  { id: 2, slug: 'hsr', name: '붕괴: 스타레일', color: '#8b5cf6', icon_url: null },
+  { id: 4, slug: 'wuwa', name: '명조: 워더링 웨이브', color: '#14b8a6', icon_url: null },
+  { id: 5, slug: 'bluearchive', name: '블루 아카이브', color: '#0ea5e9', icon_url: null },
+  { id: 6, slug: 'nikke', name: '승리의 여신: 니케', color: '#ef4444', icon_url: null },
 ]
 
 const rows: [number, EventType, string, number, string, number, string][] = [
@@ -33,6 +33,7 @@ export function sampleData(from: string): { games: Game[]; events: GameEvent[] }
     start_at: at(s, sh),
     end_at: at(e, eh),
     source_url: null,
+    image_url: null,
   }))
   return { games, events }
 }

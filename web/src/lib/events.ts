@@ -18,10 +18,10 @@ export async function getBoardData(from: string, to: string): Promise<{ games: G
 
   const sb = createClient(url, key, { auth: { persistSession: false } })
   const [games, events] = await Promise.all([
-    sb.from('games').select('id, slug, name, color').order('sort'),
+    sb.from('games').select('id, slug, name, color, icon_url').order('sort'),
     sb
       .from('events')
-      .select('id, game_id, type, title, start_at, end_at, source_url')
+      .select('id, game_id, type, title, start_at, end_at, source_url, image_url')
       .lt('start_at', kstMidnight(addDays(to, 1)))
       .gte('end_at', kstMidnight(from))
       .order('start_at'),
