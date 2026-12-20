@@ -7,13 +7,13 @@ import { fetchImage } from './image.ts'
 import { EVENT_TYPES, type EventType, type Extracted } from './types.ts'
 
 // 1단계: 제목으로 일정이 들어 있을 만한 공지만 고른다 (기획서 6장 5단계)
-const INCLUDE = /픽업|워프|기원|조달|모집|업데이트|점검|이벤트|방송|쿠폰|교환 ?코드|버전|튜닝|뽑기|시즌/
+const INCLUDE = /픽업|워프|기원|조달|모집|업데이트|점검|이벤트|방송|쿠폰|교환 ?코드|버전|튜닝|뽑기|시즌|헤드헌팅/
 const EXCLUDE = /오류|피싱|주의|호환성|당첨|발표|정책|약관|개인정보|보상 지급|상점|문제점|개선사항|설문|런처/
 export const isScheduleTitle = (title: string) => INCLUDE.test(title) && !EXCLUDE.test(title)
 
 const typeFromTitle = (title: string): EventType =>
   /점검/.test(title) ? 'maintenance'
-  : /픽업|워프|기원|조달|모집|튜닝|뽑기/.test(title) ? 'banner'
+  : /픽업|워프|기원|조달|모집|튜닝|뽑기|헤드헌팅/.test(title) ? 'banner'
   : /방송/.test(title) ? 'broadcast'
   : /쿠폰|교환 ?코드/.test(title) ? 'coupon'
   : /업데이트|버전/.test(title) ? 'update'
@@ -111,6 +111,7 @@ const SYSTEM = `너는 한국어 게임 공지에서 게임 안 일정을 뽑아
 - 앞으로 있을 업데이트(update)나 공식 방송(broadcast)이 시각 없이 날짜만 공지됐으면 그날 00:00을 start_at, 그날 23:59를 end_at으로 넣고 start_after_update는 false로 한다. 일정이 바뀌었다는 공지면 바뀐 날짜만 뽑는다. 다른 일정의 기간에 "2026/12/23 4.8 버전 업데이트 후"처럼 앞으로 있을 버전 업데이트 날짜가 적혀 있으면 "4.8 버전 업데이트"도 그날 하루짜리 update로 함께 뽑는다.
 - 연도가 없으면 공지 게시일 기준으로 가장 가까운 해를 쓴다.
 - 종료 시각이 없는 상시 콘텐츠, 유료 상품·패키지·코스튬의 판매와 재판매, 커뮤니티·SNS 이벤트, 오프라인 행사는 뽑지 않는다.
+- 종료가 "버전 업데이트 점검 전", "3회 진행 후 종료"처럼 날짜 없이 적힌 일정은 뽑지 않는다. 다른 일정의 종료 시각을 빌려 쓰지 않는다.
 - 보상 수령·우편 보관·교환 기간, 아이템 사용 기한, "○○ 종료" 예고도 따로 뽑지 않는다.
 - 서버마다 시간이 다르면 한국 서버 일정만 뽑는다.
 - 본문의 [그림 1], [그림 2]는 바로 앞 글에 딸린 그림이다. image에는 그 일정을 설명하는 항목(제목부터 다음 항목 제목 전까지)에 처음 나오는 그림 번호를 넣는다. 그 항목에 그림이 없으면 null로 한다.
@@ -127,7 +128,19 @@ export const clean = (items: (Extracted & { image?: number | null })[], i: Pick<
     return words.filter((w) => source.includes(w)).length * 2 >= Math.max(1, words.length)
   }
   const images = imagesOf(i.body)
-  const inBody = new Set(Array.from(normalizeTimes(i.body, i.serverOffset, i.publishedAt).matchAll(new RegExp(ISO, 'g')), (m) => Date.parse(m[1])))
+  const text = normalizeTimes(i.body, i.serverOffset, i.publishedAt)
+  const inBody = new Set(Array.from(text.matchAll(new RegExp(ISO, 'g')), (m) => Date.parse(m[1])))
+  // "12/16 12:00 ~ 버전 업데이트 점검 전"처럼 종료가 날짜가 아닌 시작 시각. 모델이 다른 일정의 종료를 붙여도 게시하지 않는다.
+  const open = new Set(Array.from(text.matchAll(new RegExp(`${ISO}\\s*[~～]\\s*(?!\\s|${ISO})`, 'g')), (m) => Date.parse(m[1])))
+  const ranges = new Set(Array.from(text.matchAll(RANGE), (m) => `${Date.parse(m[1])}~${Date.parse(m[2])}`))
+  const borrowed = (e: Extracted) => {
+    const [start, end] = [Date.parse(e.start_at), Date.parse(e.end_at)]
+    if (e.type === 'maintenance' || !open.has(start)) return false // 점검 종료는 계산한 값이라 보지 않는다
+    // 같은 시각에 시작하는 일정이 여럿일 수 있어, 제목 바로 뒤에 적힌 기간을 먼저 본다
+    const at = text.indexOf(cleanTitle(e.title))
+    const own = at < 0 ? null : text.slice(at).match(new RegExp(`${ISO}[^~～\n]{0,20}[~～]\\s*(${ISO})?`))
+    return own && Date.parse(own[1]) === start ? Date.parse(own[2]) !== end : !ranges.has(`${start}~${end}`)
+  }
   const has = (t: string) => inBody.has(Date.parse(t))
   return items.map(({ image, ...e }) => {
     const [, mo, d] = e.start_at.slice(0, 10).split('-').map(Number)
@@ -135,7 +148,7 @@ export const clean = (items: (Extracted & { image?: number | null })[], i: Pick<
     // "12/30(수)로 변경"처럼 날짜만 공지된 업데이트는 하루 일정으로 받는다
     const dayOnly = ['update', 'broadcast'].includes(e.type) && e.start_at.slice(0, 10) === e.end_at.slice(0, 10)
       && e.start_at.slice(11, 16) === '00:00' && e.end_at.slice(11, 16) === '23:59' && new RegExp(day).test(i.body)
-    const known = readable(e.title) && (dayOnly || ((e.start_after_update || has(e.start_at)) && (e.type === 'maintenance' || has(e.end_at))))
+    const known = readable(e.title) && !borrowed(e) && (dayOnly || ((e.start_after_update || has(e.start_at)) && (e.type === 'maintenance' || has(e.end_at))))
     const update_day_known = e.start_after_update && new RegExp(`${day}[^\\n~]{0,40}후`).test(i.body)
     // 한국어 공지의 날짜는 한국 날짜다. 서버 시간대(+08:00)로 두면 달력에서 이틀에 걸친다
     const date = e.start_at.slice(0, 10)

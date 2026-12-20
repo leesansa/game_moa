@@ -105,7 +105,7 @@ flowchart LR
 ```ts
 export type Parser = { list: (url: string) => Promise<Post[]>; body: (id: string) => Promise<string> }
 
-const PARSERS: Record<string, Parser> = { hoyolab: { list: listPosts, body: postBody }, wuwa, nexon, stove, nikke, daum_cafe: daumCafe }
+const PARSERS: Record<string, Parser> = { hoyolab: { list: listPosts, body: postBody }, wuwa, nexon, stove, nikke, daum_cafe: daumCafe, endfield }
 ```
 
 | 게임 | 채널 | 파서 |
@@ -116,7 +116,8 @@ const PARSERS: Record<string, Parser> = { hoyolab: { list: listPosts, body: post
 | 승리의 여신: 니케 | 공식 홈페이지 공지사항 | `nikke` |
 | 우마무스메 | 다음 공식 카페 업데이트 게시판 | `daum_cafe` |
 | 에픽세븐 | 스토브 공지 · 업데이트 · 이벤트 게시판 | `stove` |
-| 명일방주, 트릭컬 리바이브, 실버 팰리스, 명일방주: 엔드필드 | 없음 (아래 [수집 범위](#기술적으로-고민한-점) 참고) | - |
+| 명일방주: 엔드필드 | 공식 홈페이지 새소식 | `endfield` |
+| 명일방주, 트릭컬 리바이브, 실버 팰리스 | 없음 (아래 [수집 범위](#기술적으로-고민한-점) 참고) | - |
 
 ### 2. 시각은 LLM에 맡기지 않고 코드로 확정
 
@@ -287,7 +288,7 @@ export async function saveEvent(prev: FormState, fd: FormData): Promise<FormStat
 
 ## 기술적으로 고민한 점
 
-- **수집 범위와 예의:** 채널을 넣기 전에 robots.txt를 확인하고, 포털인 네이버와 다음은 약관도 읽었습니다. 네이버는 약관에서 허락 없는 자동 수집을 금지해서, 일정 공지가 네이버 카페 · 라운지에만 있는 **명일방주와 트릭컬은 자동으로 수집하지 않고,** 실버 팰리스 · 엔드필드와 함께 조사해 확인한 일정을 직접 넣습니다. 다른 채널도 하루 한 번, 목록 한 페이지만 보고, 본문 요청 사이에는 1.5초를 쉽니다.
+- **수집 범위와 예의:** 채널을 넣기 전에 robots.txt를 확인하고, 포털인 네이버와 다음은 약관도 읽었습니다. 네이버는 약관에서 허락 없는 자동 수집을 금지해서, 일정 공지가 네이버 카페 · 라운지에만 있는 **명일방주와 트릭컬은 자동으로 수집하지 않고,** 실버 팰리스와 함께 조사해 확인한 일정을 직접 넣습니다. 다른 채널도 하루 한 번, 목록 한 페이지만 보고, 본문 요청 사이에는 1.5초를 쉽니다.
 - **LLM을 믿는 범위:** LLM은 "무엇이 일정인가"만 정하고, 시각 해석 · 검증 · 게시 여부는 코드가 정합니다. 자동으로 게시되는 일정이라 틀린 것을 보여 주기보다 숨겨 두는 쪽을 골랐습니다.
 - **추측이 번지지 않게:** 점검 종료 시각은 다른 일정의 시작을 채우는 데 쓰입니다. 추측한 점검 시각을 쓰면 여러 일정이 함께 틀리므로, 검증을 통과한 점검만 씁니다.
 - **댓글 잘라내기:** 다음 카페는 글 페이지에 이용자 댓글이 함께 옵니다. 댓글의 날짜가 일정으로 뽑히지 않도록 본문 영역만 잘라서 넘깁니다.
@@ -304,9 +305,9 @@ export async function saveEvent(prev: FormState, fd: FormData): Promise<FormStat
 
 ## 테스트
 
-Node 내장 테스트로 33개를 돌립니다. 실제 공지에서 나온 표기를 그대로 사례로 씁니다.
+Node 내장 테스트로 35개를 돌립니다. 실제 공지에서 나온 표기를 그대로 사례로 씁니다.
 
-- **수집기 20개**: 제목 분류, 그림과 일정 잇기, 시각 변환, 지어낸 날짜 걸러내기, "점검 후" 채우기, 카페 본문 자르기
+- **수집기 22개**: 제목 분류, 그림과 일정 잇기, 시각 변환, 지어낸 날짜 걸러내기, "점검 후" 채우기, 카페 본문 자르기
 - **사이트 13개**: 한국 시간 계산, 마감 임박 판단, 달력 막대 위치, 게임 정렬, 관리자 입력 검사
 
 수집 워크플로는 매번 타입 검사와 테스트를 먼저 통과해야 수집을 시작합니다([`collect.yml`](.github/workflows/collect.yml)).

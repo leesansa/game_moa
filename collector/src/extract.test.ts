@@ -5,7 +5,7 @@ import { clean, cleanTitle, imagesOf, extractByRules, isImagePost, isScheduleTit
 import { check, resolveAfterUpdate } from './validate.ts'
 import { htmlToText, withCover } from './hoyolab.ts'
 import { fitsBanner, imageSize } from './image.ts'
-import { cafeDate, parseCafeBody, parseCafeList } from './sites.ts'
+import { cafeDate, parseCafeBody, parseCafeList, parseEndfieldBody, parseEndfieldList } from './sites.ts'
 import type { Extracted } from './types.ts'
 
 const PUB = '2026-12-10T03:00:00Z'
@@ -128,6 +128,28 @@ test('다음 카페 목록과 본문', () => {
   assert.deepEqual([p.external_id, p.title, p.published_at], ['ZBhu/235', '12월 "A" & B', '2026-12-16T03:00:00.000Z'])
   assert.equal(cafeDate('14:05', now), '2026-12-20T05:00:00.000Z')
   assert.equal(parseCafeBody('<div id="article" class="x"><p>공지</p></div> 다음검색 <p>댓글</p>'), '공지')
+})
+
+test('엔드필드 페이지 속 데이터에서 글을 꺼낸다', () => {
+  const page = (...parts: string[]) => parts.map((p) => `<script>self.__next_f.push([1,${JSON.stringify(p)}])</script>`).join('')
+  const [p] = parseEndfieldList(page('7:{"bulletins":[{"cid":"0740","title":"「A」 [버전] 안내","dis', 'playTime":1795568400}],"total":148}'))
+  assert.deepEqual([p.external_id, p.title, p.published_at], ['0740', '「A」 [버전] 안내', '2026-11-25T01:00:00.000Z'])
+  const html = '<p>점검 시간</p>'
+  const size = Buffer.byteLength(html).toString(16)
+  const meta = (data: string) => `7:{"bulletin":{"cid":"0740","cover":"https://a/c.jpg","extraCover":"","brief":"b","data":"${data}"}}`
+  assert.equal(parseEndfieldBody(page(`9:null\n1d:T${size},${html.slice(0, 6)}`, html.slice(6) + meta('$1d'))), '[그림:https://a/c.jpg]\n점검 시간')
+  assert.equal(parseEndfieldBody(page(meta('짧은 글'))), '[그림:https://a/c.jpg]\n짧은 글')
+  assert.throws(() => parseEndfieldList('<html>'), /찾지 못함/)
+})
+
+test('종료가 날짜로 적히지 않은 일정에 다른 일정의 종료를 붙이면 게시하지 않음', () => {
+  const body = '붉은색의 진주 2026/12/16 12:00(서버 시간) ~ 버전 업데이트 점검 전\n버섯 기념 2026/12/16 12:00 ~ 2026/12/23 12:00(서버 시간)\n버섯 축제 2026/12/17 12:00 ~ 2026/12/24 12:00(서버 시간)'
+  const conf = (title: string, start_at: string, end_at: string) => clean([{ ...base, title, start_at, end_at }], { title: '', body, serverOffset: '+08:00', publishedAt: '2026-12-14T00:00:00Z' })[0].confidence
+  assert.equal(conf('붉은색의 진주', '2026-12-16T12:00:00+08:00', '2026-12-24T12:00:00+08:00'), 0.5)
+  assert.equal(conf('붉은색의 진주', '2026-12-16T12:00:00+08:00', '2026-12-23T12:00:00+08:00'), 0.5) // 같은 시각에 시작하는 일정의 종료
+  assert.equal(isScheduleTitle('「붉은색의 진주」 재구축 헤드헌팅 #1 개방'), true)
+  assert.equal(conf('버섯 기념', '2026-12-16T12:00:00+08:00', '2026-12-23T12:00:00+08:00'), 0.95)
+  assert.equal(conf('버섯 축제', '2026-12-17T12:00:00+08:00', '2026-12-24T12:00:00+08:00'), 0.95)
 })
 
 test('본문 그림을 일정에 잇는다', () => {

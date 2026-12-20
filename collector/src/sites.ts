@@ -109,3 +109,31 @@ export const daumCafe: Parser = {
   },
   body: async (id) => parseCafeBody(await getHtml(`https://m.cafe.daum.net/umamusume-kor/${id}`)),
 }
+
+// 명일방주: 엔드필드: 공식 홈페이지 새소식. 글 데이터가 페이지 안 스크립트(Next.js의 self.__next_f.push)에 문자열로 나뉘어 있다.
+const endfieldBase = 'https://endfield.gryphline.com/ko-kr/news'
+const flight = (html: string) => [...html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)].map((m) => JSON.parse(m[1])).join('')
+export const parseEndfieldList = (html: string): Post[] => {
+  const found = flight(html).match(/"bulletins":(\[.*?\]),"total":\d+/s)
+  if (!found) throw new Error('엔드필드 글 목록을 찾지 못함')
+  return JSON.parse(found[1]).map((a: { cid: string; title: string; displayTime: number }) =>
+    post({ external_id: a.cid, title: a.title, url: `${endfieldBase}/${a.cid}`, published_at: iso(a.displayTime * 1000) }),
+  )
+}
+export const parseEndfieldBody = (html: string) => {
+  const data = flight(html)
+  const found = data.match(/"cover":("(?:[^"\\]|\\.)*"),"extraCover":.*?"data":("(?:[^"\\]|\\.)*")/s)
+  if (!found) throw new Error('엔드필드 본문을 찾지 못함')
+  const [cover, body]: string[] = [JSON.parse(found[1]), JSON.parse(found[2])]
+  // 긴 본문은 "$1d"처럼 번호만 있고, 실제 글은 "1d:T<바이트 수(16진수)>,<글>"에 따로 있다
+  const ref = body.match(/^\$([0-9a-f]+)$/)
+  if (!ref) return withCover(cover, htmlToText(body))
+  const head = data.match(new RegExp(`(?:^|\\n|[^0-9a-f])${ref[1]}:T([0-9a-f]+),`))
+  if (!head) throw new Error('엔드필드 본문 글을 찾지 못함')
+  const text = Buffer.from(data.slice(head.index! + head[0].length)).subarray(0, parseInt(head[1], 16)).toString()
+  return withCover(cover, htmlToText(text))
+}
+export const endfield: Parser = {
+  list: async (url) => parseEndfieldList(await getHtml(url)),
+  body: async (id) => parseEndfieldBody(await getHtml(`${endfieldBase}/${encodeURIComponent(id)}`)),
+}
