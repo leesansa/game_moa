@@ -65,6 +65,11 @@ async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source) 
       maints.unshift(...items.filter((e) => e.type === 'maintenance'))
       items = resolveAfterUpdate(items, maints, p.published_at)
       for (const e of items) {
+        // DB 제약(end_at >= start_at)에 걸려 같은 공지의 나머지 일정까지 막지 않게, 날짜가 잘못된 일정만 버림
+        if (!(Date.parse(e.end_at) >= Date.parse(e.start_at))) {
+          console.warn(`  날짜가 잘못돼 건너뜀: ${e.title}`)
+          continue
+        }
         const v = check(e, p.published_at)
         if (DRY) console.log(`  ${v.publish ? '게시' : '숨김'} [${e.type}] ${e.title} | ${e.start_at} ~ ${e.end_at} | ${e.confidence}${v.reason ? ` (${v.reason})` : ''}`)
         else await db.saveEvent(conn!, { ...e, game_id: s.game_id, raw_post_id: rawId, source_url: p.url, status: v.publish ? 'published' : 'draft' })
