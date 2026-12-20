@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import Image from 'next/image'
 import { addDays, dayDiff, kstDate, kstMidnight, md, mdhm, weekday } from '@/lib/date'
 import { showable } from '@/lib/image-hosts'
@@ -6,7 +6,7 @@ import { TYPE_LABEL, type Game, type GameEvent } from '@/lib/types'
 import { calendarPreview, eventState, placement } from './schedule'
 import { EmptyState, GameIcon } from './ScheduleUI'
 
-type Props = { from: string; days: number; today: string; now: number; games: Game[]; events: GameEvent[] }
+type Props = { from: string; days: number; today: string; now: number; games: Game[]; events: GameEvent[]; sortLinks: ReactNode }
 
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일']
 const COLS = 'md:grid md:grid-cols-[7.5rem_minmax(0,1fr)]'
@@ -14,7 +14,7 @@ const TRACK = 'grid-cols-[repeat(var(--days),minmax(0,1fr))]'
 
 // 일정마다 공지 일러스트를 깐 기간 배너. 짧은 일정은 배너 옆에 글자를 둔다.
 // 768px보다 좁으면 날짜 칸 없이 배너를 전체 폭 목록으로 보여 준다.
-export function CalendarView({ from, days, today, now, games, events }: Props) {
+export function CalendarView({ from, days, today, now, games, events, sortLinks }: Props) {
   const dates = Array.from({ length: days }, (_, i) => addDays(from, i))
   const first = weekday(from)
   const hasToday = dates.includes(today)
@@ -57,9 +57,10 @@ export function CalendarView({ from, days, today, now, games, events }: Props) {
 
   return (
     <section aria-labelledby="calendar-heading" style={{ '--days': days } as CSSProperties}>
-      <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <h2 id="calendar-heading" className="text-lg font-bold">게임별 일정</h2>
-        <p className="text-sm text-muted">배너를 누르면 공식 공지가 열립니다.</p>
+        <p className="text-sm text-muted">배너를 누르면 출처 글이 열립니다.</p>
+        {sortLinks}
       </div>
       <div className="overflow-clip rounded-2xl border border-line bg-surface">
         <div className={`sticky top-0 z-20 hidden border-b border-line bg-surface ${COLS}`}>

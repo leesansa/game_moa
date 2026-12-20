@@ -9,6 +9,9 @@ export const TYPE_LABEL: Record<EventType, string> = {
   coupon: '쿠폰',
 }
 
+// 관심 게임을 기억하는 쿠키 이름
+export const FAVORITES = 'game-moa-games'
+
 export type Game = { id: number; slug: string; name: string; color: string; icon_url: string | null }
 
 export type GameEvent = {

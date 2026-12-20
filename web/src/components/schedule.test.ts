@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { GameEvent } from '../lib/types.ts'
-import { eventState, groupEvents, calendarPreview, placement } from './schedule.ts'
+import type { Game, GameEvent } from '../lib/types.ts'
+import { eventState, groupEvents, calendarPreview, placement, sortGames } from './schedule.ts'
 
 const now = Date.parse('2026-12-20T03:00:00Z')
 const event = (id: number, start: number, end: number): GameEvent => ({
@@ -44,4 +44,13 @@ test('기간 밖 일정은 제외하고 양 끝은 자르며 한국 시간 하�
   assert.equal(placement(e, '2026-12-21', 35), null)
   const span = { ...e, start_at: '2026-12-01T00:00:00Z', end_at: '2027-02-01T00:00:00Z' }
   assert.deepEqual(placement(span, '2026-12-20', 35), { start: 0, end: 34, point: false, continuesBefore: true, continuesAfter: true })
+})
+
+test('게임은 마감이 가까운 순서가 기본이고 이름순으로도 정렬한다', () => {
+  const games = ['하', '나', '가', '다'].map((name, i): Game => ({ id: i + 1, slug: name, name, color: '#000', icon_url: null }))
+  const of = (game_id: number, start: number, end: number) => ({ ...event(game_id, start, end), game_id })
+  // 1: 진행 중 30시간, 2: 예정만, 3: 진행 중 5시간, 4: 지난 일정만
+  const events = [of(1, -1, 30), of(2, 1, 2), of(3, -1, 90), of(3, -1, 5), of(4, -9, -1)]
+  assert.deepEqual(sortGames(games, events, now, false).map(g => g.id), [3, 1, 2, 4])
+  assert.deepEqual(sortGames(games, events, now, true).map(g => g.name), ['가', '나', '다', '하'])
 })
