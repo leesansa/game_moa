@@ -7,6 +7,7 @@ export const IMAGE_HOSTS = [
   'na-nikke-aws.playerinfinite.com', // 니케
   't1.daumcdn.net', // 우마무스메 카페
   'd2x8kymwjom7h7.cloudfront.net', // 에픽세븐 스토브
+  'web-static.hg-cdn.com', // 명일방주: 엔드필드
   // 관리자가 직접 넣을 때 쓰는 곳
   'i.ytimg.com', // 유튜브 썸네일
   'nng-phinf.pstatic.net', // 네이버 라운지

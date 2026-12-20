@@ -11,8 +11,10 @@ insert into games (slug, name, publisher, color, sort) values
   ('nikke',       '승리의 여신: 니케',  'Level Infinite', '#ef4444', 6),
   ('arknights',   '명일방주',           'Yostar',         '#64748b', 7),
   ('umamusume',   '우마무스메',         '카카오게임즈',    '#22c55e', 8),
-  ('trickcal',    '트릭컬 리바이브',    '에픽카일',        '#ec4899', 9),
-  ('epicseven',   '에픽세븐',           '스마일게이트',    '#f97316', 10)
+  ('trickcal',    '트릭컬 리바이브',    '에피드게임즈',     '#ec4899', 9),
+  ('epicseven',   '에픽세븐',           '스마일게이트',    '#f97316', 10),
+  ('silverpalace', '실버 팰리스',       'Elementa Games', '#94a3b8', 11),
+  ('endfield',    '명일방주: 엔드필드', 'GRYPHLINE',      '#eab308', 12)
 on conflict (slug) do nothing;
 
 -- 공식 앱 아이콘 (Google Play)
@@ -26,7 +28,9 @@ update games g set icon_url = 'https://play-lh.googleusercontent.com/' || v.path
   ('arknights', 'fhgbWvrtqYEYlJiRI2Bk-__-4p2dx4VPVI-LZZ0Dz7sUWnw5EIu3g8Pitr6qmLRzI8yog8PJvFnm97GA0jg'),
   ('umamusume', 'pcsb/AEecphZE6hNH3OkdUZPQrlS0ALxePp2HlLcU6is-bJ8tO1Ch5lFADSwJinE2nZByYG0Mo7CTjYs3U0_f6lYDJf0-OEXPYu1OLWsP'),
   ('trickcal', 'OCiuBv70Dnuw9wcGet3EtTUF2nEkS1vhYYkvOahe9-MmKg6EhxGkf-9ZVxnWIJXflQSmfOIjTcaSbwJSJyuzHA'),
-  ('epicseven', 'wL6DsSkRWI0TxT2ikzBXGvpp1w1L1IXqV5LlUUhhuVS3angPMPksWTzlDmwrcuX3Pd7Ei63kvv55Q5JyvM9_GME')
+  ('epicseven', 'wL6DsSkRWI0TxT2ikzBXGvpp1w1L1IXqV5LlUUhhuVS3angPMPksWTzlDmwrcuX3Pd7Ei63kvv55Q5JyvM9_GME'),
+  ('silverpalace', 'MtgEUppacG78tdQOmd8BfkKCNmK0XsMjO1BNU-cD4hfbbBU1vnfK0Iqieblr8n6eHoG4Ipmls4pUrL1_rQFxYw'),
+  ('endfield', 'l6FVNa293RykBWy88TqEhUakIcGSC8bRygSnKOBgztln48JX-WzMWnrBAETrKZsxDNC4HhwCsvfle_UI7rBE')
 ) as v(slug, path) where g.slug = v.slug and g.icon_url is null;
 
 -- 오늘 기준 상대 날짜라 언제 실행해도 달력에 보인다.
@@ -45,7 +49,7 @@ from (values
 join games g on g.slug = e.slug;
 
 -- HoYoverse 공지의 "서버 시간"은 아시아 서버 기준 UTC+8
-update games set timezone = 'Asia/Shanghai' where slug in ('genshin', 'hsr', 'zzz');
+update games set timezone = 'Asia/Shanghai' where slug in ('genshin', 'hsr', 'zzz', 'silverpalace', 'endfield');
 
 -- 수집 소스: HoYoLAB 공지(type=1)와 정보(type=3, 원신 기원·이벤트 안내가 여기 올라온다). gids 2 = 원신, 6 = 스타레일, 8 = 젠레스 존 제로
 insert into sources (game_id, kind, url, parser_key)
