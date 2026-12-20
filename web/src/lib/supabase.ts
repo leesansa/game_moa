@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { connection } from 'next/server'
 
 // 로그인한 사람의 쿠키로 조회하는 클라이언트. publishable 키라서 할 수 있는 일은 DB의 RLS가 정한다.
 export async function sessionClient() {
@@ -21,6 +22,7 @@ export async function sessionClient() {
 
 // 관리자 화면과 저장 액션의 첫 줄에서 부른다
 export async function requireAdmin() {
+  await connection() // 로그인 만료 확인이 현재 시각을 쓰므로 미리 그리지 않고 요청마다 실행
   const sb = await sessionClient()
   const { data } = await sb.auth.getUser()
   if (!data.user) redirect('/admin/login')
