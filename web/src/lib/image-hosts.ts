@@ -11,6 +11,7 @@ export const IMAGE_HOSTS = [
   // 관리자가 직접 넣을 때 쓰는 곳
   'i.ytimg.com', // 유튜브 썸네일
   'nng-phinf.pstatic.net', // 네이버 라운지
+  'pbs.twimg.com', // 공식 X
 ]
 
 // 허용하지 않은 서버의 주소를 next/image에 넘기면 화면이 오류로 멈추므로 먼저 확인한다

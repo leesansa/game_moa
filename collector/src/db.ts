@@ -14,20 +14,17 @@ const must = <T>(r: { data: T; error: { message: string } | null }, what: string
   return r.data
 }
 
-// 이번에 돌 차례인 소스 (마지막 성공 후 interval_min이 지난 것)
-export async function dueSources(db: SupabaseClient, now = Date.now()): Promise<Source[]> {
+// 켜져 있는 게임의 소스 전부. 주기는 cron이 정한다 (마지막 성공 시각으로 거르면 cron이 어제보다 일찍 돈 날을 건너뛴다)
+export async function activeSources(db: SupabaseClient): Promise<Source[]> {
   const rows = must(
     await db
       .from('sources')
-      .select('id, game_id, kind, url, parser_key, interval_min, last_success_at, games!inner(name, timezone, is_active)')
+      .select('id, game_id, kind, url, parser_key, games!inner(name, timezone, is_active)')
       .eq('games.is_active', true)
       .order('id'), // 점검 공지 소스를 먼저 등록해 두면 뒤 소스의 "점검 후 ~" 시작을 채울 수 있다
     'sources 조회',
-  ) as unknown as (Source & { interval_min: number; last_success_at: string | null; games: { name: string; timezone: string } })[]
-  return rows
-    // 10분 여유: 정각 cron이 몇 분 늦게 돌아도 하루 한 번은 돌게
-    .filter((s) => !s.last_success_at || now - Date.parse(s.last_success_at) >= (s.interval_min - 10) * 60_000)
-    .map((s) => ({ ...s, game_name: s.games.name, timezone: s.games.timezone }))
+  ) as unknown as (Source & { games: { name: string; timezone: string } })[]
+  return rows.map((s) => ({ ...s, game_name: s.games.name, timezone: s.games.timezone }))
 }
 
 export async function startRun(db: SupabaseClient, sourceId: number) {

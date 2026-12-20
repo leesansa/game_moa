@@ -14,7 +14,11 @@ insert into games (slug, name, publisher, color, sort) values
   ('trickcal',    '트릭컬 리바이브',    '에피드게임즈',     '#ec4899', 9),
   ('epicseven',   '에픽세븐',           '스마일게이트',    '#f97316', 10),
   ('silverpalace', '실버 팰리스',       'Elementa Games', '#94a3b8', 11),
-  ('endfield',    '명일방주: 엔드필드', 'GRYPHLINE',      '#eab308', 12)
+  ('endfield',    '명일방주: 엔드필드', 'GRYPHLINE',      '#eab308', 12),
+  ('limbus',      '림버스 컴퍼니',      'Project Moon',   '#b91c1c', 13),
+  ('nte',         '이환',               'Hotta Studio',   '#a855f7', 14),
+  ('azurpromilia', '아주르 프로밀리아', '넥슨',           '#06b6d4', 15),
+  ('reverse1999', '리버스: 1999',       'HaoPlay',        '#a16207', 16)
 on conflict (slug) do nothing;
 
 -- 공식 앱 아이콘 (Google Play)
@@ -30,7 +34,11 @@ update games g set icon_url = 'https://play-lh.googleusercontent.com/' || v.path
   ('trickcal', 'OCiuBv70Dnuw9wcGet3EtTUF2nEkS1vhYYkvOahe9-MmKg6EhxGkf-9ZVxnWIJXflQSmfOIjTcaSbwJSJyuzHA'),
   ('epicseven', 'wL6DsSkRWI0TxT2ikzBXGvpp1w1L1IXqV5LlUUhhuVS3angPMPksWTzlDmwrcuX3Pd7Ei63kvv55Q5JyvM9_GME'),
   ('silverpalace', 'MtgEUppacG78tdQOmd8BfkKCNmK0XsMjO1BNU-cD4hfbbBU1vnfK0Iqieblr8n6eHoG4Ipmls4pUrL1_rQFxYw'),
-  ('endfield', 'l6FVNa293RykBWy88TqEhUakIcGSC8bRygSnKOBgztln48JX-WzMWnrBAETrKZsxDNC4HhwCsvfle_UI7rBE')
+  ('endfield', 'l6FVNa293RykBWy88TqEhUakIcGSC8bRygSnKOBgztln48JX-WzMWnrBAETrKZsxDNC4HhwCsvfle_UI7rBE'),
+  ('limbus', 'mnqUeIK2w48bqiVf9w3h-6w0SuHrwx1Xh5DFhHHjgcu9x29qGIzs4EO9QeWtmZ42YzPOC29uU2Q73h25Nz9PCQ'),
+  ('nte', 'TGl3DdDbi4hty6ooOhEvv_2s5tkpGLbL6derP8y5hK-_Bw--Ve375b08ba9HHQ9ueRpoQ9oye1T_T24BJriLUmw'),
+  ('azurpromilia', '3RQcMLdaNzl3OpgQPr3cnwwbFeVyZq_iE3bmh7cs9f9YUZnl07MtWxCcKAsfRhrt47DFFAl1IQvyp2CRYIyN1cY'),
+  ('reverse1999', 'EVu4ax1GxxSB2Adpbj9Lhu2D2Mnhwkt1hFlCHh0drUzaK-ChepMedhKEGxkokM9V3TmJXPnEGYLGzkzKgb_n')
 ) as v(slug, path) where g.slug = v.slug and g.icon_url is null;
 
 -- 오늘 기준 상대 날짜라 언제 실행해도 달력에 보인다.
@@ -49,7 +57,7 @@ from (values
 join games g on g.slug = e.slug;
 
 -- HoYoverse 공지의 "서버 시간"은 아시아 서버 기준 UTC+8
-update games set timezone = 'Asia/Shanghai' where slug in ('genshin', 'hsr', 'zzz', 'silverpalace', 'endfield');
+update games set timezone = 'Asia/Shanghai' where slug in ('genshin', 'hsr', 'zzz', 'silverpalace', 'endfield', 'nte');
 
 -- 수집 소스: HoYoLAB 공지(type=1)와 정보(type=3, 원신 기원·이벤트 안내가 여기 올라온다). gids 2 = 원신, 6 = 스타레일, 8 = 젠레스 존 제로
 insert into sources (game_id, kind, url, parser_key)

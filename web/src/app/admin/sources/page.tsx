@@ -42,7 +42,7 @@ async function Sources() {
   return (
     <div className="space-y-4">
       <p className="text-sm leading-6 text-muted">
-        3시간마다 확인해서, 마지막 수집 뒤 하루가 지난 채널만 수집합니다.{' '}
+        매일 오전 9시(한국 시간)에 모든 채널을 수집합니다. GitHub 사정으로 늦어질 수 있습니다.{' '}
         <a href="https://github.com/leesansa/game_moa/actions/workflows/collect.yml" target="_blank" rel="noreferrer" className="text-accent underline underline-offset-4">실행 기록과 수동 실행 (GitHub) ↗</a>
       </p>
       <div className="overflow-x-auto rounded-xl border border-line bg-surface">
