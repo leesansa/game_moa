@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clean, cleanTitle, extractByRules, isScheduleTitle, normalizeTimes, offsetOf } from './extract.ts'
+import { clean, cleanTitle, imagesOf, extractByRules, isScheduleTitle, normalizeTimes, numberImages, offsetOf } from './extract.ts'
 import { check, resolveAfterUpdate } from './validate.ts'
+import { htmlToText, withCover } from './hoyolab.ts'
+import { fitsBanner, imageSize } from './image.ts'
 import { cafeDate, parseCafeBody, parseCafeList } from './sites.ts'
 import type { Extracted } from './types.ts'
 
@@ -84,7 +86,7 @@ test('시각 표기를 오프셋으로 확정', () => {
 })
 
 test('본문에 없는 시각은 자동 게시를 막음', () => {
-  const input = { body: '2026/11/11 12:00 ~ 2026/12/02 11:59 (서버 시간)', serverOffset: '+08:00', publishedAt: PUB }
+  const input = { title: base.title, body: '2026/11/11 12:00 ~ 2026/12/02 11:59 (서버 시간)', serverOffset: '+08:00', publishedAt: PUB }
   const conf = (e: Extracted) => clean([e], input)[0].confidence
   assert.equal(conf(base), 0.95)
   assert.equal(conf({ ...base, end_at: '2026-12-02T12:59:00+09:00' }), 0.95) // 같은 시각의 다른 표기
@@ -111,7 +113,7 @@ test('연도 없는 한국어 시각 표기', () => {
 })
 
 test('점검 시각을 모르면 공지에 적힌 업데이트 날짜만 씀', () => {
-  const input = { body: '모집 기간: 12월 3일 서버 점검 종료 이후 ~ 2026년 12월 24일 4:59:59 (UTC+9)', serverOffset: '+09:00', publishedAt: PUB }
+  const input = { title: base.title, body: '모집 기간: 12월 3일 서버 점검 종료 이후 ~ 2026년 12월 24일 4:59:59 (UTC+9)', serverOffset: '+09:00', publishedAt: PUB }
   const e = { ...base, start_at: '2026-12-03T00:00:00+09:00', end_at: '2026-12-24T04:59:00+09:00', start_after_update: true }
   const [r] = resolveAfterUpdate(clean([e], input), [], PUB)
   assert.deepEqual([r.start_at, r.start_after_update], ['2026-12-03T00:00:00+09:00', false])
@@ -125,4 +127,33 @@ test('다음 카페 목록과 본문', () => {
   assert.deepEqual([p.external_id, p.title, p.published_at], ['ZBhu/235', '12월 "A" & B', '2026-12-16T03:00:00.000Z'])
   assert.equal(cafeDate('14:05', now), '2026-12-20T05:00:00.000Z')
   assert.equal(parseCafeBody('<div id="article" class="x"><p>공지</p></div> 다음검색 <p>댓글</p>'), '공지')
+})
+
+test('본문 그림을 일정에 잇는다', () => {
+  const body = withCover('https://a/cover.png', htmlToText('<p>1. 픽업</p><img class="x" src="//b/1.png?a=1&amp;b=2"><img data-img-src="https://c/2.png" src="https://c/blank.gif"><img src="data:image/png;base64,AA">2026/11/11 12:00 ~ 2026/12/02 11:59'))
+  assert.deepEqual(imagesOf(body), ['https://a/cover.png', 'https://b/1.png?a=1&b=2', 'https://c/2.png'])
+  assert.equal(withCover('https://c/2.png', body), body)
+  assert.match(numberImages(body), /^\[그림 1\]\n1\. 픽업 \[그림 2\] \[그림 3\]\n2026/)
+  const pick = (image: number | null) => clean([{ ...base, image }], { title: base.title, body, serverOffset: '+08:00', publishedAt: PUB })[0]
+  assert.equal(pick(2).image_url, 'https://b/1.png?a=1&b=2')
+  assert.equal(pick(99).image_url, null)
+  assert.equal(pick(null).image_url, null)
+  assert.equal('image' in pick(1), false)
+})
+
+test('그림 크기를 읽고 배너에 맞는지 본다', () => {
+  const png = Buffer.alloc(40)
+  png.writeUInt32BE(0x89504e47, 0); png.writeUInt32BE(1920, 16); png.writeUInt32BE(1080, 20)
+  assert.deepEqual(imageSize(png), [1920, 1080])
+  const jpg = Buffer.alloc(40)
+  jpg.set([0xff, 0xd8, 0xff, 0xe0, 0, 6, 0, 0, 0, 0, 0xff, 0xc2, 0, 17, 8, 0x01, 0x86, 0x04, 0x38])
+  assert.deepEqual(imageSize(jpg), [1080, 390])
+  assert.equal(imageSize(Buffer.alloc(40)), null)
+  assert.deepEqual([[1920, 1080], [936, 228], [780, 100], [1080, 7540], [200, 120]].map((s) => fitsBanner(s as [number, number])), [true, true, false, false, false])
+})
+
+test('글자가 깨진 제목은 자동 게시를 막음', () => {
+  const body = '〈선발 현상금-구역 순찰〉 이벤트 2026/11/11 12:00 ~ 2026/12/02 11:59'
+  const conf = (title: string) => clean([{ ...base, title }], { title: '', body, serverOffset: '+08:00', publishedAt: PUB })[0].confidence
+  assert.deepEqual(['선발 현상금-구역 순찰', '선발 현상겹-규역 슨칠 이번트', '〈┠┤〉 〈效枔 挖效〉'].map(conf), [0.95, 0.5, 0.5])
 })

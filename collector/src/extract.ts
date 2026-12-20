@@ -93,6 +93,7 @@ const Schema = z.object({
       start_at: z.string(),
       end_at: z.string(),
       start_after_update: z.boolean(),
+      image: z.number().int().nullable(),
       confidence: z.number(),
     }),
   ),
@@ -110,26 +111,43 @@ const SYSTEM = `너는 한국어 게임 공지에서 게임 안 일정을 뽑아
 - 종료 시각이 없는 상시 콘텐츠, 유료 상품·패키지·코스튬의 판매와 재판매, 커뮤니티·SNS 이벤트, 오프라인 행사는 뽑지 않는다.
 - 보상 수령·우편 보관·교환 기간, 아이템 사용 기한, "○○ 종료" 예고도 따로 뽑지 않는다.
 - 서버마다 시간이 다르면 한국 서버 일정만 뽑는다.
+- 본문의 [그림 1], [그림 2]는 바로 앞 글에 딸린 그림이다. image에는 그 일정을 설명하는 항목(제목부터 다음 항목 제목 전까지)에 처음 나오는 그림 번호를 넣는다. 그 항목에 그림이 없으면 null로 한다.
 - confidence는 0~1이다. 날짜와 시각이 본문에 그대로 적혀 있으면 0.9 이상, 추측이 들어가면 0.7 이하로 한다.
 - 일정이 없으면 events를 빈 배열로 둔다. 본문에 없는 일정을 지어내지 않는다.`
 
 // 제목을 맞추고, 본문에 없는 시각을 쓴 일정은 신뢰도를 낮춰 자동 게시를 막는다 (모델이 매긴 신뢰도는 추측이어도 높다).
 // 점검 종료는 "예상 소요 시간 5시간"으로 계산한 값이라 시작만 확인한다.
-export const clean = (items: Extracted[], i: Pick<ExtractInput, 'body' | 'serverOffset' | 'publishedAt'>): Extracted[] => {
+export const clean = (items: (Extracted & { image?: number | null })[], i: Pick<ExtractInput, 'title' | 'body' | 'serverOffset' | 'publishedAt'>): Extracted[] => {
+  // 가벼운 모델은 가끔 제목의 글자를 깨뜨린다. 낱말의 절반 이상이 공지에 있어야 믿는다.
+  const source = (i.title + i.body).replace(/\s/g, '')
+  const readable = (t: string) => {
+    const words = t.match(/[\p{L}\p{N}]+/gu) ?? []
+    return words.filter((w) => source.includes(w)).length * 2 >= Math.max(1, words.length)
+  }
+  const images = imagesOf(i.body)
   const inBody = new Set(Array.from(normalizeTimes(i.body, i.serverOffset, i.publishedAt).matchAll(new RegExp(ISO, 'g')), (m) => Date.parse(m[1])))
   const has = (t: string) => inBody.has(Date.parse(t))
-  return items.map((e) => {
-    const known = (e.start_after_update || has(e.start_at)) && (e.type === 'maintenance' || has(e.end_at))
+  return items.map(({ image, ...e }) => {
+    const known = readable(e.title) && (e.start_after_update || has(e.start_at)) && (e.type === 'maintenance' || has(e.end_at))
     const [, mo, d] = e.start_at.slice(0, 10).split('-').map(Number)
     const update_day_known = e.start_after_update && new RegExp(`(?<!\\d)0?${mo}\\s*(?:월|/)\\s*0?${d}(?!\\d)[^\\n~]{0,40}후`).test(i.body)
-    return { ...e, title: cleanTitle(e.title), update_day_known, confidence: known ? e.confidence : Math.min(e.confidence, 0.5) }
+    return { ...e, title: cleanTitle(e.title), update_day_known, image_url: images[(image ?? 0) - 1] ?? null, confidence: known ? e.confidence : Math.min(e.confidence, 0.5) }
   })
+}
+
+const IMAGE = /\[그림:(\S+?)\]/g
+export const imagesOf = (body: string) => Array.from(body.matchAll(IMAGE), (m) => m[1])
+// 긴 주소 대신 번호를 보여 준다 (토큰을 아끼고, 모델이 주소를 지어내지 못하게).
+// 번호는 윗줄 끝에 붙인다. 따로 한 줄로 두면 모델이 아래 항목의 그림으로 읽는다.
+export const numberImages = (body: string) => {
+  let n = 0
+  return body.replace(/\s*\[그림:\S+?\]/g, () => ` [그림 ${++n}]`).trim()
 }
 
 export type ExtractInput = { game: string; title: string; body: string; publishedAt: string; serverOffset: string }
 
 const userText = (i: ExtractInput) =>
-  `게임: ${i.game}\n서버 시간대: UTC${i.serverOffset}\n게시일: ${i.publishedAt}\n제목: ${i.title}\n\n본문:\n${normalizeTimes(i.body, i.serverOffset, i.publishedAt)}`
+  `게임: ${i.game}\n서버 시간대: UTC${i.serverOffset}\n게시일: ${i.publishedAt}\n제목: ${i.title}\n\n본문:\n${normalizeTimes(numberImages(i.body), i.serverOffset, i.publishedAt)}`
 
 let client: Anthropic | undefined
 

@@ -7,7 +7,7 @@ const now = Date.parse('2026-12-20T03:00:00Z')
 const event = (id: number, start: number, end: number): GameEvent => ({
   id, game_id: 1, type: 'event', title: `일정 ${id}`,
   start_at: new Date(now + start * 36e5).toISOString(),
-  end_at: new Date(now + end * 36e5).toISOString(), source_url: null,
+  end_at: new Date(now + end * 36e5).toISOString(), source_url: null, image_url: null,
 })
 
 test('종료 시각과 24시간 경계에서 정확히 분류한다', () => {

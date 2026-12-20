@@ -4,7 +4,8 @@
 import { createHash } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import * as db from './db.ts'
-import { extractByClaude, extractByGemini, extractByRules, isScheduleTitle, offsetOf } from './extract.ts'
+import { extractByClaude, extractByGemini, extractByRules, imagesOf, isScheduleTitle, offsetOf } from './extract.ts'
+import { usableImage } from './image.ts'
 import { listPosts, postBody } from './hoyolab.ts'
 import { daumCafe, nexon, nikke, stove, wuwa } from './sites.ts'
 import type { Extracted, Parser, Post, Source } from './types.ts'
@@ -69,8 +70,11 @@ async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source, 
           continue
         }
         const v = check(e, p.published_at)
-        if (DRY) console.log(`  ${v.publish ? '게시' : '숨김'} [${e.type}] ${e.title} | ${e.start_at} ~ ${e.end_at} | ${e.confidence}${v.reason ? ` (${v.reason})` : ''}`)
-        else await db.saveEvent(conn!, { ...e, game_id: s.game_id, raw_post_id: rawId, source_url: p.url, status: v.publish ? 'published' : 'draft' })
+        const cover_url = await usableImage(imagesOf(body)[0])
+        // 일정이 한두 개인 공지는 대표 그림이 곧 그 일정의 그림이다
+        const image_url = (await usableImage(e.image_url)) ?? (items.length <= 2 ? cover_url : null)
+        if (DRY) console.log(`  ${v.publish ? '게시' : '숨김'} [${e.type}] ${e.title} | ${e.start_at} ~ ${e.end_at} | ${e.confidence}${v.reason ? ` (${v.reason})` : ''} | ${image_url ? image_url.slice(-40) : cover_url ? `대표 ${cover_url.slice(-30)}` : '그림 없음'}`)
+        else await db.saveEvent(conn!, { ...e, image_url, cover_url, game_id: s.game_id, raw_post_id: rawId, source_url: p.url, status: v.publish ? 'published' : 'draft' })
       }
       if (DRY && !items.length) console.log(`  (일정 없음) ${p.title}`)
       if (conn) await db.setExtractStatus(conn, rawId, 'done')

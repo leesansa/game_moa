@@ -1,4 +1,4 @@
-import { getJson, HEADERS, htmlToText } from './hoyolab.ts'
+import { getJson, HEADERS, htmlToText, withCover } from './hoyolab.ts'
 import type { Parser, Post } from './types.ts'
 
 // 게임별 공식 홈페이지·커뮤니티 공지. 대부분 웹 화면이 쓰는 공개 JSON이라 예고 없이 바뀔 수 있다.
@@ -35,7 +35,10 @@ export const nexon: Parser = {
         String(t.threadModifyDate),
       ),
     ),
-  body: async (id) => htmlToText((await getJson(`https://forum.nexon.com/api/v1/thread/${encodeURIComponent(id)}`)).content),
+  body: async (id) => {
+    const t = await getJson(`https://forum.nexon.com/api/v1/thread/${encodeURIComponent(id)}`)
+    return withCover(t.thumbnailImageUrl, htmlToText(t.content))
+  },
 }
 
 // 에픽세븐: 스토브 커뮤니티. update_datetime은 글을 고치지 않아도 바뀌어서 쓰지 않는다 (수정하면 제목에 "(… 수정)"이 붙는다).
@@ -70,7 +73,10 @@ export const nikke: Parser = {
           published_at: iso(Number(a.pub_timestamp) * 1000),
         }),
     ),
-  body: async (id) => htmlToText((await nikkeApi('GetContentInfoById', { content_id: id })).data.content),
+  body: async (id) => {
+    const { data } = await nikkeApi('GetContentInfoById', { content_id: id })
+    return withCover(data.pic_urls?.[0], htmlToText(data.content))
+  },
 }
 
 // 우마무스메: 다음 공식 카페의 운영자 전용 게시판. 목록은 페이지 안 스크립트의 articles.push({...})에 있다.

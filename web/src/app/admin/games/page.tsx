@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 import { AdminNav } from '@/components/admin/AdminNav'
 import { GameForm, type AdminGame } from '@/components/admin/forms'
-import { GameDot } from '@/components/ScheduleUI'
+import { GameIcon } from '@/components/ScheduleUI'
 import { requireAdmin } from '@/lib/supabase'
 
 export default function Page() {
@@ -15,7 +15,7 @@ export default function Page() {
 
 async function Games() {
   const sb = await requireAdmin()
-  const { data, error } = await sb.from('games').select('id, slug, name, publisher, color, timezone, sort, is_active').order('sort')
+  const { data, error } = await sb.from('games').select('id, slug, name, publisher, color, icon_url, timezone, sort, is_active').order('sort')
   if (error) throw new Error(`games 조회 실패: ${error.message}`)
   return (
     <div className="space-y-5">
@@ -32,7 +32,7 @@ async function Games() {
             <details>
               <summary className="cursor-pointer px-4 py-3 text-sm">
                 <span className="inline-flex items-center gap-2 align-middle">
-                  <GameDot color={g.color} /><b className="font-semibold">{g.name}</b><span className="text-xs text-muted">{g.publisher}</span>
+                  <GameIcon game={g} /><b className="font-semibold">{g.name}</b><span className="text-xs text-muted">{g.publisher}</span>
                   {!g.is_active && <span className="text-xs text-alert">꺼짐</span>}
                 </span>
               </summary>

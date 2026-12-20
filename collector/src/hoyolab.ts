@@ -34,15 +34,24 @@ export async function postBody(postId: string): Promise<string> {
   const p = data.post.post
   // 다국어 공지는 content에 언어 코드('ko-kr')만 있고 본문은 structured_content(Quill delta JSON)에 있다
   if (p.structured_content) {
-    const ops: { insert: unknown }[] = JSON.parse(p.structured_content)
-    const text = ops.map((o) => (typeof o.insert === 'string' ? o.insert : '\n')).join('')
-    if (text.trim()) return text.replace(/\n\s*\n+/g, '\n').trim()
+    const ops: { insert: string | { image?: string } }[] = JSON.parse(p.structured_content)
+    const text = ops.map((o) => (typeof o.insert === 'string' ? o.insert : o.insert.image ? mark(o.insert.image) : '\n')).join('')
+    if (text.trim()) return withCover(p.cover, text.replace(/\n\s*\n+/g, '\n').trim())
   }
-  return htmlToText(p.content ?? '')
+  return withCover(p.cover, htmlToText(p.content ?? ''))
 }
+
+export const mark = (url: string) => `\n[그림:${url.replace(/^\/\//, 'https://')}]\n`
+// 대표 그림을 맨 앞에 둔다 (본문 첫 그림과 같으면 그대로)
+export const withCover = (cover: string | undefined, body: string) => (cover && !body.includes(cover) ? `${mark(cover).trim()}\n${body}` : body)
 
 export const htmlToText = (html: string) =>
   html
+    // 지연 로딩하는 그림은 data-… 속성에 실제 주소가 있다
+    .replace(/<img\b[^>]*>/gi, (tag) => {
+      const url = tag.match(/\sdata-(?:img-)?src=["']([^"']+)/i)?.[1] ?? tag.match(/\ssrc=["']([^"']+)/i)?.[1]
+      return url && /^(https:)?\/\//.test(url) ? mark(url) : ''
+    })
     .replace(/<\/(p|div|li|h\d|tr)>|<br\s*\/?>/gi, '\n')
     .replace(/<[^>]+>/g, '')
     .replace(/&nbsp;/g, ' ')

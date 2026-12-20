@@ -16,14 +16,14 @@
 게임 모아는 **공식 채널의 공지를 하루에 한 번 자동으로 읽고, 긴 글 속의 일정만 뽑아 DB에 쌓는** 서비스입니다. 사이트는 그 결과를 달력과 목록으로 보여 줍니다.
 
 <p align="center">
-  <img src="docs/images/calendar-desktop.jpg" width="640" alt="게임별 일정 막대와 마감 가까운 일정을 보여 주는 데스크톱 달력 화면">
+  <img src="docs/images/calendar-desktop.jpg" width="640" alt="게임별 일러스트 배너와 마감 가까운 일정을 보여 주는 데스크톱 달력 화면">
   <img src="docs/images/list-mobile.jpg" width="180" alt="종료가 가까운 순서로 일정을 보여 주는 휴대폰 목록 화면">
 </p>
 
 이 문서는 화면보다 **백엔드(수집기 · DB · 권한)와 일정을 뽑는 로직**을 중심으로 설명합니다.
 
 > [!NOTE]
-> 비공식 팬 사이트입니다. 각 게임의 권리는 해당 게임사에 있습니다. 공지 본문과 이미지는 사이트에 옮겨 싣지 않고, 일정과 원문 링크만 보여 줍니다.
+> 비공식 팬 사이트입니다. 각 게임의 권리는 해당 게임사에 있습니다. 공지 본문은 옮겨 싣지 않고 일정과 원문 링크만 보여 줍니다. 게임 아이콘과 달력 배너의 일러스트는 공식 앱 스토어와 공식 공지의 이미지 주소를 불러와 보여 주며, 저작권은 각 게임사에 있습니다. 권리자가 요청하면 내립니다.
 
 ---
 
@@ -302,9 +302,9 @@ export async function saveEvent(prev: FormState, fd: FormData): Promise<FormStat
 
 ## 테스트
 
-Node 내장 테스트로 26개를 돌립니다. 실제 공지에서 나온 표기를 그대로 사례로 씁니다.
+Node 내장 테스트로 29개를 돌립니다. 실제 공지에서 나온 표기를 그대로 사례로 씁니다.
 
-- **수집기 14개**: 제목 분류, 시각 변환, 지어낸 날짜 걸러내기, "점검 후" 채우기, 카페 본문 자르기
+- **수집기 17개**: 제목 분류, 그림과 일정 잇기, 시각 변환, 지어낸 날짜 걸러내기, "점검 후" 채우기, 카페 본문 자르기
 - **사이트 12개**: 한국 시간 계산, 마감 임박 판단, 달력 막대 위치, 관리자 입력 검사
 
 수집 워크플로는 매번 타입 검사와 테스트를 먼저 통과해야 수집을 시작합니다([`collect.yml`](.github/workflows/collect.yml)).
@@ -362,7 +362,7 @@ npm test
 
 **DB까지 준비하기**
 
-1. Supabase 프로젝트를 만들고 SQL Editor에서 `0001_init.sql` → `0002_grants.sql` → `0003_admin.sql` → `seed.sql` 순서로 실행합니다. `seed.sql`은 예시 일정을 넣으므로 한 번만 실행합니다.
+1. Supabase 프로젝트를 만들고 SQL Editor에서 `0001_init.sql` → `0002_grants.sql` → `0003_admin.sql` → `0004_images.sql` → `seed.sql` 순서로 실행합니다. `seed.sql`은 예시 일정을 넣으므로 한 번만 실행합니다.
 2. `web/.env.local`에는 URL과 publishable 키를, `collector/.env`에는 URL과 secret 키를 넣습니다.
 3. 관리자는 Authentication → Users에서 계정을 만든 뒤 `insert into admins (user_id) select id from auth.users where email = '<이메일>';`로 등록합니다.
 4. 자동 수집은 저장소 Secrets에 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`(선택 `DISCORD_WEBHOOK_URL`)를 넣으면 시작됩니다.
