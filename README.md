@@ -24,7 +24,7 @@ npm test         # 날짜 계산 테스트
 ## Supabase 준비
 
 1. Supabase에서 새 프로젝트를 만든다.
-2. SQL Editor에서 `supabase/migrations/0001_init.sql`, `supabase/seed.sql`을 차례로 실행한다.
+2. SQL Editor에서 `supabase/migrations/`의 `0001_init.sql`, `0002_grants.sql`, `0003_admin.sql`과 `supabase/seed.sql`을 차례로 실행한다.
 3. Project Settings → API의 URL과 publishable key를 `web/.env.local`에 넣는다.
 
 ## 수집기
@@ -62,6 +62,15 @@ GitHub Actions(`.github/workflows/collect.yml`)가 3시간마다 실행하며, �
 | 명일방주, 트릭컬 리바이브 | 없음. 일정 공지가 네이버 카페·라운지에만 있는데, 네이버 약관이 자동 수집을 금지한다 | - |
 
 게임을 더하려면 `collector/src/sites.ts`에 파서를 만들고 `sources`에 행을 넣는다.
+
+## 관리자
+
+`/admin`에서 일정을 고치거나 숨기고, 직접 추가하고, 게임 정보와 수집 상태를 본다.
+
+1. Supabase의 Authentication → Users에서 관리자 계정을 만든다.
+2. SQL Editor에서 `insert into admins (user_id) select id from auth.users where email = '<이메일>';`을 실행한다.
+
+권한은 DB의 RLS가 정하므로 사이트에는 publishable 키만 있으면 된다. 관리자가 손댄 일정(`events.collected_title`이 있는 일정)과 숨긴 일정은 수집기가 덮어쓰지 않는다.
 
 ## 화면
 

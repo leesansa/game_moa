@@ -1,0 +1,69 @@
+'use server'
+import { updateTag } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { parseEvent, parseGame } from '@/lib/admin-form'
+import { requireAdmin, sessionClient } from '@/lib/supabase'
+
+// values: 실패했을 때 입력하던 값을 되돌려 준다 (React가 액션 뒤에 폼을 비우므로)
+export type FormState = { n: number; ok?: string; error?: string; values?: Record<string, string> }
+
+const fields = (fd: FormData) => Object.fromEntries([...fd].filter((e): e is [string, string] => typeof e[1] === 'string'))
+
+export async function login(prev: FormState, fd: FormData): Promise<FormState> {
+  const { email = '', password = '' } = fields(fd)
+  const sb = await sessionClient()
+  const { error } = await sb.auth.signInWithPassword({ email, password })
+  if (error) return { n: prev.n + 1, error: '이메일 또는 비밀번호가 맞지 않습니다.', values: { email } }
+  redirect('/admin')
+}
+
+export async function logout() {
+  const sb = await sessionClient()
+  await sb.auth.signOut({ scope: 'local' })
+  redirect('/admin/login')
+}
+
+// 일정 추가(id 없음)와 수정. intent가 published·rejected면 상태도 함께 바꾼다.
+export async function saveEvent(prev: FormState, fd: FormData): Promise<FormState> {
+  const sb = await requireAdmin()
+  const values = fields(fd)
+  const fail = (error: string): FormState => ({ n: prev.n + 1, error, values })
+  const parsed = parseEvent(values)
+  if (!parsed.ok) return fail(parsed.error)
+  const updated_at = new Date().toISOString()
+
+  if (!values.id) {
+    // 직접 넣은 일정도 collected_title을 채워 수집기가 덮어쓰지 않게 한다
+    const { error } = await sb.from('events').insert({ ...parsed.value, collected_title: parsed.value.title, status: 'published', updated_at })
+    if (error) return fail(`저장하지 못했습니다: ${error.message}`)
+    updateTag('events')
+    return { n: prev.n + 1, ok: '일정을 추가했습니다.' }
+  }
+
+  const { data: old } = await sb.from('events').select('title, version, collected_title').eq('id', values.id).maybeSingle()
+  if (!old) return fail('일정을 찾지 못했습니다.')
+  const status = values.intent === 'published' || values.intent === 'rejected' ? { status: values.intent } : {}
+  const { error } = await sb
+    .from('events')
+    .update({ ...parsed.value, ...status, collected_title: old.collected_title ?? old.title, version: old.version + 1, updated_at })
+    .eq('id', values.id)
+    .select('id')
+    .single()
+  if (error) return fail(`저장하지 못했습니다: ${error.message}`)
+  updateTag('events')
+  return { n: prev.n + 1, ok: '저장했습니다.' }
+}
+
+export async function saveGame(prev: FormState, fd: FormData): Promise<FormState> {
+  const sb = await requireAdmin()
+  const values = fields(fd)
+  const fail = (error: string): FormState => ({ n: prev.n + 1, error, values })
+  const parsed = parseGame(values)
+  if (!parsed.ok) return fail(parsed.error)
+  const { error } = values.id
+    ? await sb.from('games').update(parsed.value).eq('id', values.id).select('id').single()
+    : await sb.from('games').insert(parsed.value)
+  if (error) return fail(error.code === '23505' ? '이미 있는 주소 이름입니다.' : `저장하지 못했습니다: ${error.message}`)
+  updateTag('events')
+  return { n: prev.n + 1, ok: values.id ? '저장했습니다.' : '게임을 추가했습니다.' }
+}

@@ -64,23 +64,23 @@ export async function seenPost(db: SupabaseClient, sourceId: number, externalId:
   return r?.content_hash as string | undefined
 }
 
-// 같은 게임·종류·제목(점검은 공지마다 제목이 달라 시작 시각)의 최근 일정이 있으면 기간을 고치고 version을 올림, 없으면 새로 추가
+// 이미 있는 일정이면 고치고 version을 올림, 없으면 새로 추가.
+// 같은 일정 = 같은 게임·종류에서 제목(점검은 공지마다 제목이 달라 시작 시각)이 같고, 같은 공지에서 왔거나 기간이 겹치는 것.
+// 기간을 보지 않으면 "2배 캠페인 1차"처럼 반복되는 일정이 지난 회차를 덮어쓴다.
 export async function saveEvent(
   db: SupabaseClient,
   e: Extracted & { game_id: number; raw_post_id: number; source_url: string; status: 'published' | 'draft' },
 ) {
+  const iso = (t: string) => new Date(t).toISOString()
+  const same = `raw_post_id.eq.${e.raw_post_id},and(start_at.lte.${iso(e.end_at)},end_at.gte.${iso(e.start_at)})`
+  const find = () => db.from('events').select('id, version, status, collected_title').eq('game_id', e.game_id).or(same).limit(1)
   const old = must(
-    await db
-      .from('events')
-      .select('id, version, status')
-      .eq('game_id', e.game_id)
-      .eq('type', e.type)
-      .eq(e.type === 'maintenance' ? 'start_at' : 'title', e.type === 'maintenance' ? e.start_at : e.title)
-      .gte('end_at', new Date(Date.now() - 30 * 864e5).toISOString())
-      .limit(1)
-      .maybeSingle(),
+    await (e.type === 'maintenance' ? find().eq('type', e.type).eq('start_at', e.start_at) : find().eq('type', e.type).eq('title', e.title)).maybeSingle(),
     'events 조회',
   )
+  // 관리자가 손댄 일정은 덮어쓰지 않는다. 제목·종류·시각을 바꿨을 수 있어 수집 당시 제목으로도 찾는다.
+  const edited = old ? null : must(await find().eq('collected_title', e.title).maybeSingle(), 'events 조회')
+  if (edited || old?.collected_title || old?.status === 'rejected') return
   const row = {
     game_id: e.game_id,
     raw_post_id: e.raw_post_id,
@@ -90,8 +90,7 @@ export async function saveEvent(
     start_at: e.start_at,
     end_at: e.end_at,
     confidence: e.confidence,
-    // 운영자가 반려한 일정은 다시 살리지 않음
-    status: old?.status === 'rejected' ? 'rejected' : e.status,
+    status: e.status,
     updated_at: new Date().toISOString(),
   }
   if (old) must(await db.from('events').update({ ...row, version: old.version + 1 }).eq('id', old.id), 'events 수정')
