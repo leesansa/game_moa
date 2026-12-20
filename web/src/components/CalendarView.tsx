@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import Image from 'next/image'
-import { addDays, dayDiff, kstDate, kstMidnight, md, mdhm } from '@/lib/date'
+import { addDays, dayDiff, kstDate, kstMidnight, md, mdhm, weekday } from '@/lib/date'
 import { showable } from '@/lib/image-hosts'
 import { TYPE_LABEL, type Game, type GameEvent } from '@/lib/types'
 import { calendarPreview, eventState, placement } from './schedule'
@@ -16,6 +16,7 @@ const TRACK = 'grid-cols-[repeat(var(--days),minmax(0,1fr))]'
 // 768px보다 좁으면 날짜 칸 없이 배너를 전체 폭 목록으로 보여 준다.
 export function CalendarView({ from, days, today, now, games, events }: Props) {
   const dates = Array.from({ length: days }, (_, i) => addDays(from, i))
+  const first = weekday(from)
   const hasToday = dates.includes(today)
   const nowAt = dayDiff(from, today) + (now - Date.parse(kstMidnight(today))) / 864e5
   const lanes = games.map(game => ({ game, items: events.filter(e => e.game_id === game.id && placement(e, from, days)) })).filter(lane => lane.items.length)
@@ -64,15 +65,15 @@ export function CalendarView({ from, days, today, now, games, events }: Props) {
         <div className={`sticky top-0 z-20 hidden border-b border-line bg-surface ${COLS}`}>
           <span className="self-center px-4 text-xs font-semibold text-muted">한국 시간</span>
           <div className={`grid ${TRACK}`}>
-            {dates.map((date, i) => <div key={date} aria-current={date === today ? 'date' : undefined} className={`flex flex-col items-center gap-0.5 py-2 text-xs tabular-nums ${i % 7 === 0 ? 'border-l border-line' : ''} ${i % 7 === 6 ? 'text-alert' : i % 7 === 5 ? 'text-accent' : 'text-ink'}`}>
-              <span className="text-[10px] font-semibold whitespace-nowrap">{i % 7 === 0 ? `${Number(date.slice(5, 7))}월` : WEEKDAYS[i % 7]}</span>
+            {dates.map((date, i) => <div key={date} aria-current={date === today ? 'date' : undefined} className={`flex flex-col items-center gap-0.5 py-2 text-xs tabular-nums ${(first + i) % 7 === 0 ? 'border-l border-line' : ''} ${(first + i) % 7 === 6 ? 'text-alert' : (first + i) % 7 === 5 ? 'text-accent' : 'text-ink'}`}>
+              <span className="text-[10px] font-semibold whitespace-nowrap">{WEEKDAYS[(first + i) % 7]}</span>
               <span className={`grid h-6 w-full max-w-6 place-items-center rounded-full font-bold ${date === today ? 'bg-accent text-paper' : ''}`}>{Number(date.slice(8))}<span className="sr-only">일{date === today ? ' 오늘' : ''}</span></span>
             </div>)}
           </div>
         </div>
         <div className="relative">
           <div aria-hidden="true" className={`pointer-events-none absolute inset-y-0 right-0 left-[7.5rem] hidden md:grid ${TRACK}`}>
-            {dates.map((date, i) => <span key={date} className={`${i % 7 === 0 ? 'border-l border-line' : ''} ${i % 7 >= 5 ? 'bg-soft/60' : ''}`} />)}
+            {dates.map((date, i) => <span key={date} className={`${(first + i) % 7 === 0 ? 'border-l border-line' : ''} ${(first + i) % 7 >= 5 ? 'bg-soft/60' : ''}`} />)}
             {hasToday && <span className="absolute inset-y-0 left-[var(--now)] w-0.5 bg-accent" style={{ '--now': `${(nowAt / days) * 100}%` } as CSSProperties} />}
           </div>
           {lanes.map(({ game, items }) => {

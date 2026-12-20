@@ -1,7 +1,7 @@
 // 실행: npm test  (Node 내장 테스트, TypeScript는 Node가 바로 실행)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { kstDate, mondayOf, dayDiff, addDays, mdhm, remaining, todayKst } from './date.ts'
+import { kstDate, dayDiff, addDays, addMonths, isYmd, monthOf, weekday, mdhm, remaining, todayKst } from './date.ts'
 
 test('UTC 15:00 이후는 KST로 다음 날', () => {
   assert.equal(kstDate('2026-12-02T14:59:00Z'), '2026-12-02')
@@ -9,10 +9,15 @@ test('UTC 15:00 이후는 KST로 다음 날', () => {
   assert.equal(todayKst(Date.parse('2026-11-28T16:00:00Z')), '2026-11-29')
 })
 
-test('월요일 찾기', () => {
-  assert.equal(mondayOf('2026-11-28'), '2026-11-23') // 토요일
-  assert.equal(mondayOf('2026-11-23'), '2026-11-23') // 월요일
-  assert.equal(mondayOf('2026-11-29'), '2026-11-23') // 일요일
+test('달 넘기기와 요일', () => {
+  assert.equal(monthOf('2026-12-20'), '2026-12-01')
+  assert.equal(addMonths('2026-12-01', 1), '2027-01-01')
+  assert.equal(addMonths('2026-01-01', -1), '2025-12-01')
+  assert.equal(dayDiff('2028-02-01', addMonths('2028-02-01', 1)), 29)
+  assert.equal(isYmd('2026-12-01'), true)
+  assert.equal(isYmd('0099-12-01'), false)
+  assert.equal(weekday('2026-11-23'), 0) // 월요일
+  assert.equal(weekday('2026-11-29'), 6) // 일요일
 })
 
 test('날짜 차이와 더하기', () => {
