@@ -87,7 +87,7 @@ export async function saveEvent(
   // 미리보기와 본 공지처럼 다른 공지가 같은 일정을 "종말의 환영", "종말의 환영•항법과 어둠"으로 달리 적으면 하나로 본다
   const twins = same_title ? [] : must(
     await db.from('events').select('id, version, status, collected_title, image_url, title')
-      .eq('game_id', e.game_id).eq('type', e.type).eq('end_at', iso(e.end_at)).neq('raw_post_id', e.raw_post_id),
+      .eq('game_id', e.game_id).eq('type', e.type).eq('end_at', iso(e.end_at)).or(`raw_post_id.is.null,raw_post_id.neq.${e.raw_post_id}`), // 직접 넣은 일정은 raw_post_id가 없다
     'events 조회',
   )!
   const old = same_title ?? twins.find((t) => sameTitle(t.title, e.title)) ?? null

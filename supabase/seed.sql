@@ -72,7 +72,8 @@ from (values
   (4, 'umamusume',   'daum_cafe', 'https://m.cafe.daum.net/umamusume-kor/ZBhu'),
   (5, 'epicseven',   'stove',     'https://api.onstove.com/cwms/v3.0/article_group/BOARD/995/article/list?sort_type_code=LATEST&page=1&size=15'),
   (6, 'epicseven',   'stove',     'https://api.onstove.com/cwms/v3.0/article_group/BOARD/997/article/list?sort_type_code=LATEST&page=1&size=15'),
-  (7, 'epicseven',   'stove',     'https://api.onstove.com/cwms/v3.0/article_group/BOARD/1000/article/list?sort_type_code=LATEST&page=1&size=15')
+  (7, 'epicseven',   'stove',     'https://api.onstove.com/cwms/v3.0/article_group/BOARD/1000/article/list?sort_type_code=LATEST&page=1&size=15'),
+  (8, 'endfield',    'endfield',  'https://endfield.gryphline.com/ko-kr/news')
 ) as v(ord, slug, parser_key, url)
 join games g on g.slug = v.slug
 order by v.ord

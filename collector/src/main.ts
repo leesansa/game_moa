@@ -7,7 +7,7 @@ import * as db from './db.ts'
 import { extractByClaude, extractByGemini, extractByRules, imagesOf, isImagePost, isScheduleTitle, offsetOf, readImages } from './extract.ts'
 import { usableImage } from './image.ts'
 import { listPosts, postBody } from './hoyolab.ts'
-import { daumCafe, nexon, nikke, stove, wuwa } from './sites.ts'
+import { daumCafe, endfield, nexon, nikke, stove, wuwa } from './sites.ts'
 import type { Extracted, Parser, Post, Source } from './types.ts'
 import { check, resolveAfterUpdate } from './validate.ts'
 
@@ -16,7 +16,7 @@ const DRY = process.argv.includes('--dry-run')
 const LLM = process.env.ANTHROPIC_API_KEY ? { name: 'Claude', run: extractByClaude }
   : process.env.GEMINI_API_KEY ? { name: 'Gemini', run: extractByGemini }
   : null
-const PARSERS: Record<string, Parser> = { hoyolab: { list: listPosts, body: postBody }, wuwa, nexon, stove, nikke, daum_cafe: daumCafe }
+const PARSERS: Record<string, Parser> = { hoyolab: { list: listPosts, body: postBody }, wuwa, nexon, stove, nikke, daum_cafe: daumCafe, endfield }
 const MAX_AGE = 45 * 864e5 // 한 버전이 6주라 버전 안내가 유효한 동안 본다 (raw_posts 보관 기간과 같게)
 const PAUSE = 1500 // 요청 사이 간격(ms)
 // shortcut: Gemini 무료 등급의 분당 한도(약 10회)를 넘지 않게 호출 사이 6초. 유료로 바꾸면 줄인다.
@@ -106,13 +106,14 @@ async function main() {
       ['승리의 여신: 니케', 'nikke', ['https://nikke-kr.com/news.html']],
       ['우마무스메', 'daum_cafe', ['https://m.cafe.daum.net/umamusume-kor/ZBhu']],
       ['에픽세븐', 'stove', [e7(995), e7(997), e7(1000)]],
+      ['명일방주: 엔드필드', 'endfield', ['https://endfield.gryphline.com/ko-kr/news']],
     ]
     const only = process.argv.slice(2).find((a) => !a.startsWith('--'))
     for (const [game_name, parser_key, urls] of list.filter(([g]) => !only || g.includes(only))) {
       const maints: { end_at: string }[] = []
       for (const url of urls) {
         console.log(`\n== ${game_name} ${url}`)
-        await runSource(null, { id: 0, game_id: 0, game_name, timezone: parser_key === 'hoyolab' ? 'Asia/Shanghai' : 'Asia/Seoul', kind: 'site', parser_key, url }, maints)
+        await runSource(null, { id: 0, game_id: 0, game_name, timezone: ['hoyolab', 'endfield'].includes(parser_key) ? 'Asia/Shanghai' : 'Asia/Seoul', kind: 'site', parser_key, url }, maints)
       }
     }
     return
