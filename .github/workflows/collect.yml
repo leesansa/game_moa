@@ -1,9 +1,9 @@
 name: collect
 
-# 3시간마다 깨어나서, 각 소스의 interval_min(기본 1440분 = 하루)이 지난 것만 수집한다.
+# 매일 한국 시간 09:00(UTC 00:00)에 모든 소스를 수집한다. GitHub 사정으로 늦게 시작할 수 있다.
 on:
   schedule:
-    - cron: '0 */3 * * *'
+    - cron: '0 0 * * *'
   workflow_dispatch:
 
 concurrency:

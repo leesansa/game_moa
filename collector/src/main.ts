@@ -120,7 +120,7 @@ async function main() {
   }
 
   const conn = db.connect()
-  for (const s of await db.dueSources(conn)) {
+  for (const s of await db.activeSources(conn)) {
     const runId = await db.startRun(conn, s.id)
     try {
       const fresh = await runSource(conn, s, await db.recentMaintenances(conn, s.game_id))
