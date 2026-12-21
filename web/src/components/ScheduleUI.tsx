@@ -1,8 +1,7 @@
 import type { CSSProperties } from 'react'
 import Image from 'next/image'
 import { showable } from '@/lib/image-hosts'
-import type { Game, GameEvent } from '@/lib/types'
-import { TYPE_LABEL } from '@/lib/types'
+import { TYPE_LABEL, type Game, type GameEvent } from '@/lib/types'
 import { eventState } from './schedule'
 
 // 공식 앱 아이콘. 없으면 게임 색 위에 첫 글자. 이름을 늘 옆에 적으므로 대체 글은 비운다.

@@ -40,10 +40,10 @@ test('20개 이상 일정에서도 마감 임박은 모두 펼치고 모든 일�
 
 test('기간 밖 일정은 제외하고 양 끝은 자르며 한국 시간 하루 일정을 구별한다', () => {
   const e = { ...event(1, 0, 1), start_at: '2026-12-19T16:00:00Z', end_at: '2026-12-20T05:00:00Z' }
-  assert.deepEqual(placement(e, '2026-12-20', 35), { start: 0, end: 0, point: true, continuesBefore: false, continuesAfter: false })
+  assert.deepEqual(placement(e, '2026-12-20', 35), { start: 0, end: 0, continuesBefore: false, continuesAfter: false })
   assert.equal(placement(e, '2026-12-21', 35), null)
   const span = { ...e, start_at: '2026-12-01T00:00:00Z', end_at: '2027-02-01T00:00:00Z' }
-  assert.deepEqual(placement(span, '2026-12-20', 35), { start: 0, end: 34, point: false, continuesBefore: true, continuesAfter: true })
+  assert.deepEqual(placement(span, '2026-12-20', 35), { start: 0, end: 34, continuesBefore: true, continuesAfter: true })
 })
 
 test('게임은 마감이 가까운 순서가 기본이고 이름순으로도 정렬한다', () => {

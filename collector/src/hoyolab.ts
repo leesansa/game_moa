@@ -4,11 +4,12 @@ import type { Post } from './types.ts'
 // 목록 URL 예: https://bbs-api-os.hoyolab.com/community/post/wapi/getNewsList?gids=2&page_size=15&type=1
 export const HEADERS = { 'user-agent': 'game-moa-collector/0.1 (+https://github.com/leesansa/game_moa)', 'x-rpc-language': 'ko-kr' }
 
-export async function getJson(url: string, init?: RequestInit) {
+export async function fetchOk(url: string, init?: RequestInit) {
   const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(10_000), ...init })
   if (!res.ok) throw new Error(`${res.status}: ${url}`)
-  return res.json()
+  return res
 }
+export const getJson = async (url: string, init?: RequestInit) => (await fetchOk(url, init)).json()
 
 async function hoyoJson(url: string) {
   const j = await getJson(url)
@@ -41,7 +42,7 @@ export async function postBody(postId: string): Promise<string> {
   return withCover(p.cover, htmlToText(p.content ?? ''))
 }
 
-export const mark = (url: string) => `\n[그림:${url.replace(/^\/\//, 'https://')}]\n`
+const mark = (url: string) => `\n[그림:${url.replace(/^\/\//, 'https://')}]\n`
 // 대표 그림을 맨 앞에 둔다 (본문 첫 그림과 같으면 그대로)
 export const withCover = (cover: string | undefined, body: string) => (cover && !body.includes(cover) ? `${mark(cover).trim()}\n${body}` : body)
 

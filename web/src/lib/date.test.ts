@@ -32,7 +32,8 @@ test('KST 표기', () => {
 
 test('남은 시간', () => {
   const now = Date.parse('2026-12-01T00:00:00Z')
-  assert.deepEqual(remaining('2026-12-01T05:00:00Z', now), { text: '5시간 남음', urgent: true })
-  assert.deepEqual(remaining('2026-12-04T01:00:00Z', now), { text: '3일 남음', urgent: false })
-  assert.equal(remaining('2026-11-30T00:00:00Z', now).text, '종료')
+  assert.equal(remaining('2026-12-01T05:00:00Z', now), '5시간 남음')
+  assert.equal(remaining('2026-12-02T00:00:00Z', now), '24시간 남음')
+  assert.equal(remaining('2026-12-04T01:00:00Z', now), '3일 남음')
+  assert.equal(remaining('2026-11-30T00:00:00Z', now), '종료')
 })

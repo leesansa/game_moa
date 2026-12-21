@@ -5,17 +5,16 @@ export function eventState(event: GameEvent, now: number) {
   const end = Date.parse(event.end_at)
   if (end <= now) return { kind: 'ended', label: '종료', urgent: false } as const
   if (Date.parse(event.start_at) > now) return { kind: 'upcoming', label: untilStart(event.start_at, now), urgent: false } as const
-  const urgent = end - now <= 864e5
-  const label = urgent ? `${Math.ceil((end - now) / 36e5)}시간 남음` : remaining(event.end_at, now).text
-  return { kind: 'ongoing', label, urgent } as const
+  return { kind: 'ongoing', label: remaining(event.end_at, now), urgent: end - now <= 864e5 } as const
 }
 
 export function groupEvents(events: GameEvent[], now: number) {
-  return {
-    ongoing: events.filter(e => eventState(e, now).kind === 'ongoing').sort((a, b) => Date.parse(a.end_at) - Date.parse(b.end_at)),
-    upcoming: events.filter(e => eventState(e, now).kind === 'upcoming').sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at)),
-    ended: events.filter(e => eventState(e, now).kind === 'ended').sort((a, b) => Date.parse(b.end_at) - Date.parse(a.end_at)),
-  }
+  const groups: Record<'ongoing' | 'upcoming' | 'ended', GameEvent[]> = { ongoing: [], upcoming: [], ended: [] }
+  for (const e of events) groups[eventState(e, now).kind].push(e)
+  groups.ongoing.sort((a, b) => Date.parse(a.end_at) - Date.parse(b.end_at))
+  groups.upcoming.sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))
+  groups.ended.sort((a, b) => Date.parse(b.end_at) - Date.parse(a.end_at))
+  return groups
 }
 
 // 마감순: 진행 중인 일정이 가장 먼저 끝나는 게임부터, 진행 중인 일정이 없으면 예정이 빠른 게임부터
@@ -41,11 +40,8 @@ export function calendarPreview(events: GameEvent[], now: number) {
 }
 
 export function placement(event: GameEvent, from: string, days: number) {
-  const first = kstDate(event.start_at)
-  const last = kstDate(event.end_at)
-  const start = dayDiff(from, first)
-  const end = dayDiff(from, last)
+  const start = dayDiff(from, kstDate(event.start_at))
+  const end = dayDiff(from, kstDate(event.end_at))
   if (end < 0 || start >= days) return null
-  return { start: Math.max(0, start), end: Math.min(days - 1, end), point: first === last,
-    continuesBefore: start < 0, continuesAfter: end >= days }
+  return { start: Math.max(0, start), end: Math.min(days - 1, end), continuesBefore: start < 0, continuesAfter: end >= days }
 }

@@ -1,4 +1,4 @@
-import { getJson, HEADERS, htmlToText, withCover } from './hoyolab.ts'
+import { fetchOk, getJson, HEADERS, htmlToText, withCover } from './hoyolab.ts'
 import type { Parser, Post } from './types.ts'
 
 // 게임별 공식 홈페이지·커뮤니티 공지. 대부분 웹 화면이 쓰는 공개 JSON이라 예고 없이 바뀔 수 있다.
@@ -80,11 +80,7 @@ export const nikke: Parser = {
 }
 
 // 우마무스메: 다음 공식 카페의 운영자 전용 게시판. 목록은 페이지 안 스크립트의 articles.push({...})에 있다.
-const getHtml = async (url: string) => {
-  const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(10_000) })
-  if (!res.ok) throw new Error(`${res.status}: ${url}`)
-  return res.text()
-}
+const getHtml = async (url: string) => (await fetchOk(url)).text()
 // "26.12.16" = 날짜만, 오늘 글은 "14:05"나 "3분 전"
 export const cafeDate = (s: string, now = Date.now()) => {
   const m = s.match(/^(\d\d)\.(\d\d)\.(\d\d)$/)
