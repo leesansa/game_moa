@@ -1,6 +1,5 @@
 import Link from 'next/link'
-import type { Game, EventType } from '@/lib/types'
-import { TYPE_LABEL } from '@/lib/types'
+import { TYPE_LABEL, type EventType, type Game } from '@/lib/types'
 import { GameLink } from './GameLink'
 import { GameIcon } from './ScheduleUI'
 
