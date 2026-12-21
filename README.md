@@ -401,7 +401,7 @@ npm test
 
 **DB까지 준비하기**
 
-1. Supabase 프로젝트를 만들고 SQL Editor에서 `0001_init.sql` → `0002_grants.sql` → `0003_admin.sql` → `0004_images.sql` → `seed.sql` 순서로 실행합니다. `seed.sql`은 예시 일정을 넣으므로 한 번만 실행합니다.
+1. Supabase 프로젝트를 만들고 SQL Editor에서 `0001_init.sql` → `0002_grants.sql` → `0003_admin.sql` → `0004_images.sql` → `0005_drop_unused_columns.sql` → `seed.sql` 순서로 실행합니다. `seed.sql`은 예시 일정을 넣으므로 한 번만 실행합니다.
 2. `web/.env.local`에는 URL과 publishable 키를, `collector/.env`에는 URL과 secret 키를 넣습니다.
 3. 관리자는 Authentication → Users에서 계정을 만든 뒤 `insert into admins (user_id) select id from auth.users where email = '<이메일>';`로 등록합니다.
 4. 자동 수집은 저장소 Secrets에 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`(선택 `DISCORD_WEBHOOK_URL`)를 넣으면 시작됩니다.
