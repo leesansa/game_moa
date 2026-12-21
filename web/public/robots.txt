@@ -27,7 +27,6 @@ User-agent: Ai2Bot-Dolma
 User-agent: Omgilibot
 User-agent: Timpibot
 User-agent: ImagesiftBot
-User-agent: PetalBot
 User-agent: DuckAssistBot
 User-agent: MistralAI-User
 Disallow: /
