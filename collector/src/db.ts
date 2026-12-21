@@ -19,7 +19,7 @@ export async function activeSources(db: SupabaseClient): Promise<Source[]> {
   const rows = must(
     await db
       .from('sources')
-      .select('id, game_id, kind, url, parser_key, games!inner(name, timezone, is_active)')
+      .select('id, game_id, kind, url, parser_key, fail_count, games!inner(name, timezone, is_active)')
       .eq('games.is_active', true)
       .order('id'), // 점검 공지 소스를 먼저 등록해 두면 뒤 소스의 "점검 후 ~" 시작을 채울 수 있다
     'sources 조회',
@@ -31,18 +31,15 @@ export async function startRun(db: SupabaseClient, sourceId: number) {
   return must(await db.from('crawl_runs').insert({ source_id: sourceId }).select('id').single(), 'crawl_runs 기록')!.id as number
 }
 
-export async function finishRun(db: SupabaseClient, runId: number, r: { ok: boolean; new_posts?: number; deleted?: number; error?: string }) {
+export async function finishRun(db: SupabaseClient, runId: number, r: { ok: boolean; new_posts?: number; error?: string }) {
   must(await db.from('crawl_runs').update({ ...r, finished_at: new Date().toISOString() }).eq('id', runId), 'crawl_runs 갱신')
 }
 
+// 연속 실패 횟수를 돌려준다. 수집은 하루 한 번 하나씩 돌므로 읽어 온 fail_count에 더해도 된다.
 export async function markSource(db: SupabaseClient, s: Source, ok: boolean): Promise<number> {
-  if (ok) {
-    must(await db.from('sources').update({ last_success_at: new Date().toISOString(), fail_count: 0 }).eq('id', s.id), 'sources 갱신')
-    return 0
-  }
-  const cur = must(await db.from('sources').select('fail_count').eq('id', s.id).single(), 'sources 조회')
-  const fails = (cur!.fail_count as number) + 1
-  must(await db.from('sources').update({ fail_count: fails }).eq('id', s.id), 'sources 갱신')
+  const fails = ok ? 0 : s.fail_count + 1
+  const row = ok ? { last_success_at: new Date().toISOString(), fail_count: 0 } : { fail_count: fails }
+  must(await db.from('sources').update(row).eq('id', s.id), 'sources 갱신')
   return fails
 }
 

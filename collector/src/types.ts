@@ -34,4 +34,5 @@ export type Source = {
   kind: string
   url: string
   parser_key: string
+  fail_count: number
 }

@@ -65,6 +65,7 @@ async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source, 
       let items = await extract(s, p, text)
       maints.unshift(...items.filter((e) => e.type === 'maintenance' && check(e, p.published_at).publish)) // 추측한 점검 시각은 다른 일정에 쓰지 않음
       items = resolveAfterUpdate(items, maints, p.published_at)
+      const cover_url = items.length ? await usableImage(imagesOf(body)[0]) : null
       for (const e of items) {
         // DB 제약(end_at >= start_at)에 걸려 같은 공지의 나머지 일정까지 막지 않게, 날짜가 잘못된 일정만 버림
         if (!(Date.parse(e.end_at) >= Date.parse(e.start_at))) {
@@ -72,7 +73,6 @@ async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source, 
           continue
         }
         const v = check(e, p.published_at)
-        const cover_url = await usableImage(imagesOf(body)[0])
         // 일정이 한두 개인 공지는 대표 그림이 곧 그 일정의 그림이다
         const image_url = (await usableImage(e.image_url)) ?? (items.length <= 2 ? cover_url : null)
         if (DRY) console.log(`  ${v.publish ? '게시' : '숨김'} [${e.type}] ${e.title} | ${e.start_at} ~ ${e.end_at} | ${e.confidence}${v.reason ? ` (${v.reason})` : ''} | ${image_url ? image_url.slice(-40) : cover_url ? `대표 ${cover_url.slice(-30)}` : '그림 없음'}`)
@@ -113,7 +113,7 @@ async function main() {
       const maints: { end_at: string }[] = []
       for (const url of urls) {
         console.log(`\n== ${game_name} ${url}`)
-        await runSource(null, { id: 0, game_id: 0, game_name, timezone: ['hoyolab', 'endfield'].includes(parser_key) ? 'Asia/Shanghai' : 'Asia/Seoul', kind: 'site', parser_key, url }, maints)
+        await runSource(null, { id: 0, game_id: 0, game_name, timezone: ['hoyolab', 'endfield'].includes(parser_key) ? 'Asia/Shanghai' : 'Asia/Seoul', kind: 'site', parser_key, url, fail_count: 0 }, maints)
       }
     }
     return

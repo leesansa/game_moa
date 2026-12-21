@@ -35,9 +35,8 @@ export const mdhm = (iso: string) => {
 // 종료까지 남은 시간: 24시간 안이면 시간 단위
 export const remaining = (endIso: string, now = Date.now()) => {
   const ms = Date.parse(endIso) - now
-  if (ms <= 0) return { text: '종료', urgent: false }
-  if (ms < DAY) return { text: `${Math.ceil(ms / 36e5)}시간 남음`, urgent: true }
-  return { text: `${Math.floor(ms / DAY)}일 남음`, urgent: false }
+  if (ms <= 0) return '종료'
+  return ms <= DAY ? `${Math.ceil(ms / 36e5)}시간 남음` : `${Math.floor(ms / DAY)}일 남음`
 }
 
 // 시작까지 남은 시간
