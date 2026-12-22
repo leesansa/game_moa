@@ -53,8 +53,9 @@ export async function setExtractStatus(db: SupabaseClient, id: number, status: '
   must(await db.from('raw_posts').update({ extract_status: status }).eq('id', id), 'raw_posts 상태')
 }
 
+// 끝까지 처리한 글만 본 것으로 친다. 실패(failed)나 수집이 도중에 끊겨 남은 pending은 다시 처리한다.
 export async function seenPost(db: SupabaseClient, sourceId: number, externalId: string) {
-  const r = must(await db.from('raw_posts').select('content_hash').neq('extract_status', 'failed').eq('source_id', sourceId).eq('external_id', externalId).maybeSingle(), 'raw_posts 조회')
+  const r = must(await db.from('raw_posts').select('content_hash').in('extract_status', ['done', 'skipped']).eq('source_id', sourceId).eq('external_id', externalId).maybeSingle(), 'raw_posts 조회')
   return r?.content_hash as string | undefined
 }
 
