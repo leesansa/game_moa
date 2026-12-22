@@ -70,7 +70,8 @@ order by v.type, v.gid
 on conflict (game_id, url) do nothing;
 
 -- 그 밖의 공식 채널. 점검 공지가 있는 소스를 먼저 넣는다 (뒤 소스의 "점검 후 ~" 시작을 채우는 데 쓴다).
--- 명일방주·트릭컬은 일정 공지가 네이버에만 있고 네이버 약관이 자동 수집을 금지해서 넣지 않는다.
+-- 명일방주·트릭컬·리버스: 1999·이환은 일정 공지가 네이버에만 있고 네이버 약관이 자동 수집을 금지해서 넣지 않는다.
+-- 실버 팰리스는 공식 채널 대신 수집을 허용하는 비공식 팬 사이트(실버 팰리스 연구소)의 일정표를 읽는다.
 insert into sources (game_id, kind, url, parser_key)
 select g.id, 'site', v.url, v.parser_key
 from (values
@@ -81,7 +82,10 @@ from (values
   (5, 'epicseven',   'stove',     'https://api.onstove.com/cwms/v3.0/article_group/BOARD/995/article/list?sort_type_code=LATEST&page=1&size=15'),
   (6, 'epicseven',   'stove',     'https://api.onstove.com/cwms/v3.0/article_group/BOARD/997/article/list?sort_type_code=LATEST&page=1&size=15'),
   (7, 'epicseven',   'stove',     'https://api.onstove.com/cwms/v3.0/article_group/BOARD/1000/article/list?sort_type_code=LATEST&page=1&size=15'),
-  (8, 'endfield',    'endfield',  'https://endfield.gryphline.com/ko-kr/news')
+  (8, 'endfield',    'endfield',  'https://endfield.gryphline.com/ko-kr/news'),
+  (9, 'azurpromilia', 'nexon',    'https://forum.nexon.com/api/v1/board/6808/threads?alias=azurpromilia&pageNo=1&paginationType=PAGING&pageSize=15&blockSize=5'),
+  (10, 'limbus',      'steam',    'https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=1973530&count=15&feeds=steam_community_announcements'),
+  (11, 'silverpalace', 'silverpalacelab', 'https://silverpalacelab.com/md/ko/events.md')
 ) as v(ord, slug, parser_key, url)
 join games g on g.slug = v.slug
 order by v.ord

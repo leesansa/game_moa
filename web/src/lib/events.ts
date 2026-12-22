@@ -5,7 +5,8 @@ import { sampleData } from './sample'
 import type { Game, GameEvent } from './types'
 
 // from ~ to(KST, 양 끝 포함)와 기간이 겹치는 published 일정과 게임 목록.
-// 수집기가 새 일정을 올리면 revalidateTag('events')로 캐시를 지운다.
+// 수집기는 캐시를 지우지 않으므로, 새로 모은 일정은 cacheLife('hours')로 캐시가 갱신될 때(최대 약 1시간 뒤) 보인다.
+// 관리자 화면에서 저장하면 updateTag('events')로 바로 반영된다.
 export async function getBoardData(from: string, to: string): Promise<{ games: Game[]; events: GameEvent[] }> {
   'use cache'
   cacheLife('hours')

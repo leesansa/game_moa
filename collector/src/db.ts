@@ -53,8 +53,9 @@ export async function setExtractStatus(db: SupabaseClient, id: number, status: '
   must(await db.from('raw_posts').update({ extract_status: status }).eq('id', id), 'raw_posts 상태')
 }
 
+// 끝까지 처리한 글만 본 것으로 친다. 실패(failed)나 수집이 도중에 끊겨 남은 pending은 다시 처리한다.
 export async function seenPost(db: SupabaseClient, sourceId: number, externalId: string) {
-  const r = must(await db.from('raw_posts').select('content_hash').neq('extract_status', 'failed').eq('source_id', sourceId).eq('external_id', externalId).maybeSingle(), 'raw_posts 조회')
+  const r = must(await db.from('raw_posts').select('content_hash').in('extract_status', ['done', 'skipped']).eq('source_id', sourceId).eq('external_id', externalId).maybeSingle(), 'raw_posts 조회')
   return r?.content_hash as string | undefined
 }
 
@@ -84,7 +85,15 @@ export async function saveEvent(
       .eq('game_id', e.game_id).eq('type', e.type).eq('end_at', iso(e.end_at)).or(`raw_post_id.is.null,raw_post_id.neq.${e.raw_post_id}`), // 직접 넣은 일정은 raw_post_id가 없다
     'events 조회',
   )!
-  const old = same_title ?? twins.find((t) => sameTitle(t.title, e.title)) ?? null
+  // 날마다 다시 읽는 일정표(실버 팰리스)는 LLM이 같은 일정을 "붉은 장미 픽업", "붉은 장미 한정 픽업"처럼 달리 적을 수 있다.
+  // 같은 공지에서 기간이 겹치고 제목이 비슷하면 같은 일정으로 본다.
+  const siblings = same_title ? [] : must(
+    await db.from('events').select('id, version, status, collected_title, image_url, title')
+      .eq('game_id', e.game_id).eq('type', e.type).eq('raw_post_id', e.raw_post_id)
+      .lte('start_at', iso(e.end_at)).gte('end_at', iso(e.start_at)),
+    'events 조회',
+  )!
+  const old = same_title ?? [...twins, ...siblings].find((t) => sameTitle(t.title, e.title)) ?? null
   // 관리자가 손댄 일정은 덮어쓰지 않는다. 제목·종류·시각을 바꿨을 수 있어 수집 당시 제목으로도 찾는다.
   const edited = old ? null : must(await find().eq('collected_title', e.title).maybeSingle(), 'events 조회')
   if (edited || old?.collected_title || old?.status === 'rejected') return
