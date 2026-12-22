@@ -42,7 +42,7 @@ export async function postBody(postId: string): Promise<string> {
   return withCover(p.cover, htmlToText(p.content ?? ''))
 }
 
-const mark = (url: string) => `\n[그림:${url.replace(/^\/\//, 'https://')}]\n`
+export const mark = (url: string) => `\n[그림:${url.replace(/^\/\//, 'https://')}]\n`
 // 대표 그림을 맨 앞에 둔다 (본문 첫 그림과 같으면 그대로)
 export const withCover = (cover: string | undefined, body: string) => (cover && !body.includes(cover) ? `${mark(cover).trim()}\n${body}` : body)
 

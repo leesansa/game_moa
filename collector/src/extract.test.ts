@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { sameTitle } from './db.ts'
-import { clean, cleanTitle, imagesOf, extractByRules, isImagePost, isScheduleTitle, normalizeTimes, numberImages, offsetOf } from './extract.ts'
+import { clean, cleanTitle, fromEnglish, imagesOf, extractByRules, isImagePost, isScheduleTitle, normalizeTimes, numberImages, offsetOf } from './extract.ts'
 import { check, resolveAfterUpdate } from './validate.ts'
 import { htmlToText, withCover } from './hoyolab.ts'
 import { fitsBanner, imageSize } from './image.ts'
-import { cafeDate, parseCafeBody, parseCafeList, parseEndfieldBody, parseEndfieldList } from './sites.ts'
+import { cafeDate, parseCafeBody, parseCafeList, parseEndfieldBody, parseEndfieldList, parseLabPage, steamText } from './sites.ts'
 import type { Extracted } from './types.ts'
 
 const PUB = '2026-12-10T03:00:00Z'
@@ -205,4 +205,55 @@ test('미리보기와 본 공지의 제목이 달라도 같은 일정으로 본�
   assert.equal(sameTitle('이벤트 1차', '이벤트 11차'), false)
   assert.equal(sameTitle('경계의 순환 I', '경계의 순환 II'), false)
   assert.equal(sameTitle('결집된 명심: 아케론', '결집된 명심: 경원'), false)
+})
+
+test('영어 공지 제목 분류 (Steam)', () => {
+  assert.equal(isScheduleTitle('2026, Dec. 24th Scheduled Update Notice'), true)
+  assert.equal(isScheduleTitle('2026.12.24 (KST) New Identity & E.G.O Target Extraction'), true)
+  assert.equal(isScheduleTitle('Notice: Known Issues Following the Dec. 17th, 2026 Scheduled Update'), false)
+  assert.equal(isScheduleTitle('Planned Improvements to Schemacraft Beta and Update Schedule'), false)
+})
+
+test('Steam 공지의 영어 날짜 표기 (림버스 컴퍼니 실제 공지)', () => {
+  const at = (t: string) => normalizeTimes(t, '+09:00', '2026-12-20T03:00:00Z')
+  assert.equal(at('from 10:00 AM through 12:00 PM on Dec. 24th, 2026 (KST)'), '2026-12-24T10:00:00+09:00 ~ 2026-12-24T12:00:00+09:00')
+  assert.equal(at('26. 12. 24 12:00 ~ 27. 1. 7 10:00 (KST)'), '2026-12-24T12:00:00+09:00 ~ 2027-01-07T10:00:00+09:00')
+  assert.equal(at('begins Dec. 10th, 12:00 (KST)'), 'begins 2026-12-10T12:00:00+09:00')
+  assert.equal(at('2026.12.24 (Thu) 10:00 AM ~ 2:00 PM (KST)'), '2026-12-24T10:00:00+09:00 ~2026-12-24T14:00:00+09:00')
+  assert.equal(at('12/24 12:30 AM (KST)'), '2026-12-24T00:30:00+09:00')
+  // 날짜가 아닌 영어 낱말과 시각 뒤 낱말은 건드리지 않는다
+  for (const t of ['Mayday 10:00', 'you may 3 times', 'Decision 2 at 10:00']) assert.equal(at(t), t)
+  assert.equal(at('12/24 10:00 AMD'), '2026-12-24T10:00:00+09:00 AMD')
+})
+
+test('영어 공지는 한국어로 옮긴 제목도 자동 게시할 수 있음', () => {
+  const body = 'Maintenance will take place from 10:00 AM through 12:00 PM on Dec. 24th, 2026 (KST).'
+  const [e] = clean([{ ...base, type: 'maintenance', title: '정기 점검', start_at: '2026-12-24T10:00:00+09:00', end_at: '2026-12-24T12:00:00+09:00' }],
+    { title: 'Scheduled Update Notice', body, serverOffset: '+09:00', publishedAt: PUB })
+  assert.equal(e.confidence, 0.95)
+})
+
+test('Steam 본문 BBCode를 글과 그림 표시로 바꾼다', () => {
+  const text = steamText('[p][b]Maintenance[/b][/p][img]{STEAM_CLAN_IMAGE}/43587230/abc.png[/img][p]Target Extraction [Hongyuan] [url=https://x.y]link[/url][/p]')
+  assert.equal(text, 'Maintenance\n[그림:https://clan.akamai.steamstatic.com/images/43587230/abc.png]\nTarget Extraction [Hongyuan] link')
+  assert.deepEqual(imagesOf(text), ['https://clan.akamai.steamstatic.com/images/43587230/abc.png'])
+})
+
+test('실버 팰리스 연구소 일정표 페이지를 공지 한 건으로 읽는다', () => {
+  const md = '---\ntitle: "실버 팰리스 버전 일정표 & 이벤트 캘린더"\ncanonical: "https://silverpalacelab.com/ko/events/"\npage_id: "events"\nupdated: "2026-12-22"\n---\n\n# 일정표\n\n| 항목 | 기간 |\n| --- | --- |\n| 픽업 | 1/4 ~ 1/25 06:59 (KST) |\n\n## 관련 핵심 도구 및 공략\n\n- 티어표'
+  const { post, body } = parseLabPage(md, 'https://silverpalacelab.com/md/ko/events.md')
+  assert.deepEqual(post, { external_id: 'events', title: '실버 팰리스 버전 일정표 & 이벤트 캘린더', url: 'https://silverpalacelab.com/ko/events/', published_at: '2026-12-21T15:00:00.000Z', version: '2026-12-22' })
+  assert.equal(body, '# 일정표\n\n| 항목 | 기간 |\n| --- | --- |\n| 픽업 | 1/4 ~ 1/25 06:59 (KST) |')
+  assert.equal(isScheduleTitle(post.title), true)
+  assert.throws(() => parseLabPage('# 머리말 없음', 'x'))
+})
+
+test('날짜만 공지된 업데이트는 시각과 함께 적힌 날짜로도 확인한다', () => {
+  const [e] = clean([{ ...base, type: 'update', title: '3.8 버전 업데이트', start_at: '2026-11-12T00:00:00+09:00', end_at: '2026-11-12T23:59:00+09:00', confidence: 0.9 }],
+    { title: '', body: '✦점검 시간: 2026년 11월 12일 05:00 ~ 2026년 11월 12일 12:00\n3.8 버전 업데이트', serverOffset: '+09:00', publishedAt: PUB })
+  assert.equal(e.confidence, 0.9)
+})
+
+test('두 자리 연도 표기는 한국어 점 날짜를 건드리지 않는다', () => {
+  for (const t of ['12. 24. 11:00 ~ 12. 31. 04:59 이벤트', '보상 x10. 12. 5 개']) assert.equal(fromEnglish(t), t)
 })

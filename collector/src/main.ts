@@ -7,7 +7,7 @@ import * as db from './db.ts'
 import { extractByClaude, extractByGemini, extractByRules, imagesOf, isImagePost, isScheduleTitle, offsetOf, readImages } from './extract.ts'
 import { usableImage } from './image.ts'
 import { listPosts, postBody } from './hoyolab.ts'
-import { daumCafe, endfield, nexon, nikke, stove, wuwa } from './sites.ts'
+import { daumCafe, endfield, nexon, nikke, silverpalacelab, steam, stove, wuwa } from './sites.ts'
 import type { Extracted, Parser, Post, Source } from './types.ts'
 import { check, resolveAfterUpdate } from './validate.ts'
 
@@ -16,7 +16,7 @@ const DRY = process.argv.includes('--dry-run')
 const LLM = process.env.ANTHROPIC_API_KEY ? { name: 'Claude', run: extractByClaude }
   : process.env.GEMINI_API_KEY ? { name: 'Gemini', run: extractByGemini }
   : null
-const PARSERS: Record<string, Parser> = { hoyolab: { list: listPosts, body: postBody }, wuwa, nexon, stove, nikke, daum_cafe: daumCafe, endfield }
+const PARSERS: Record<string, Parser> = { hoyolab: { list: listPosts, body: postBody }, wuwa, nexon, stove, nikke, daum_cafe: daumCafe, endfield, steam, silverpalacelab }
 const MAX_AGE = 45 * 864e5 // 한 버전이 6주라 버전 안내가 유효한 동안 본다 (raw_posts 보관 기간과 같게)
 const PAUSE = 1500 // 요청 사이 간격(ms)
 // shortcut: Gemini 무료 등급의 분당 한도(약 10회)를 넘지 않게 호출 사이 6초. 유료로 바꾸면 줄인다.
@@ -111,7 +111,7 @@ async function main() {
 
   if (DRY) {
     const hoyo = (gid: number) => [[1, 15], [3, 20]].map(([type, size]) => `https://bbs-api-os.hoyolab.com/community/post/wapi/getNewsList?gids=${gid}&page_size=${size}&type=${type}`)
-    const ba = (board: number) => `https://forum.nexon.com/api/v1/board/${board}/threads?alias=bluearchive&pageNo=1&paginationType=PAGING&pageSize=15&blockSize=5`
+    const forum = (alias: string, board: number) => `https://forum.nexon.com/api/v1/board/${board}/threads?alias=${alias}&pageNo=1&paginationType=PAGING&pageSize=15&blockSize=5`
     const e7 = (board: number) => `https://api.onstove.com/cwms/v3.0/article_group/BOARD/${board}/article/list?sort_type_code=LATEST&page=1&size=15`
     // supabase/seed.sql의 sources와 같은 목록
     const list: [string, string, string[]][] = [
@@ -119,18 +119,21 @@ async function main() {
       ['붕괴: 스타레일', 'hoyolab', hoyo(6)],
       ['젠레스 존 제로', 'hoyolab', hoyo(8)],
       ['명조: 워더링 웨이브', 'wuwa', ['https://hw-media-cdn-mingchao.kurogame.com/akiwebsite/website2.0/json/G152/kr/ArticleMenu.json']],
-      ['블루 아카이브', 'nexon', [ba(1076)]],
+      ['블루 아카이브', 'nexon', [forum('bluearchive', 1076)]],
       ['승리의 여신: 니케', 'nikke', ['https://nikke-kr.com/news.html']],
       ['우마무스메', 'daum_cafe', ['https://m.cafe.daum.net/umamusume-kor/ZBhu']],
       ['에픽세븐', 'stove', [e7(995), e7(997), e7(1000)]],
       ['명일방주: 엔드필드', 'endfield', ['https://endfield.gryphline.com/ko-kr/news']],
+      ['아주르 프로밀리아', 'nexon', [forum('azurpromilia', 6808)]],
+      ['림버스 컴퍼니', 'steam', ['https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=1973530&count=15&feeds=steam_community_announcements']],
+      ['실버 팰리스', 'silverpalacelab', ['https://silverpalacelab.com/md/ko/events.md']],
     ]
     const only = process.argv.slice(2).find((a) => !a.startsWith('--'))
     for (const [game_name, parser_key, urls] of list.filter(([g]) => !only || g.includes(only))) {
       const maints: { end_at: string }[] = []
       for (const url of urls) {
         console.log(`\n== ${game_name} ${url}`)
-        await runSource(null, { id: 0, game_id: 0, game_name, timezone: ['hoyolab', 'endfield'].includes(parser_key) ? 'Asia/Shanghai' : 'Asia/Seoul', kind: 'site', parser_key, url, fail_count: 0 }, maints)
+        await runSource(null, { id: 0, game_id: 0, game_name, timezone: ['hoyolab', 'endfield', 'silverpalacelab'].includes(parser_key) ? 'Asia/Shanghai' : 'Asia/Seoul', kind: 'site', parser_key, url, fail_count: 0 }, maints)
       }
     }
     return
