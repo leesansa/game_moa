@@ -7,16 +7,17 @@ import { fetchImage } from './image.ts'
 import { EVENT_TYPES, type EventType, type Extracted } from './types.ts'
 
 // 1단계: 제목으로 일정이 들어 있을 만한 공지만 고른다 (기획서 6장 5단계)
-const INCLUDE = /픽업|워프|기원|조달|모집|업데이트|점검|이벤트|방송|쿠폰|교환 ?코드|버전|튜닝|뽑기|시즌|헤드헌팅/
-const EXCLUDE = /오류|피싱|주의|호환성|당첨|발표|정책|약관|개인정보|보상 지급|상점|문제점|개선사항|설문|런처/
+// 영어 낱말은 영어로 공지하는 Steam(림버스 컴퍼니)용
+const INCLUDE = /픽업|워프|기원|조달|모집|업데이트|점검|이벤트|방송|쿠폰|교환 ?코드|버전|튜닝|뽑기|시즌|헤드헌팅|update|maintenance|event|extraction|livestream|broadcast|coupon|season/i
+const EXCLUDE = /오류|피싱|주의|호환성|당첨|발표|정책|약관|개인정보|보상 지급|상점|문제점|개선사항|설문|런처|known issue|survey|compensation|improvement/i
 export const isScheduleTitle = (title: string) => INCLUDE.test(title) && !EXCLUDE.test(title)
 
 const typeFromTitle = (title: string): EventType =>
-  /점검/.test(title) ? 'maintenance'
-  : /픽업|워프|기원|조달|모집|튜닝|뽑기|헤드헌팅/.test(title) ? 'banner'
-  : /방송/.test(title) ? 'broadcast'
-  : /쿠폰|교환 ?코드/.test(title) ? 'coupon'
-  : /업데이트|버전/.test(title) ? 'update'
+  /점검|maintenance/i.test(title) ? 'maintenance'
+  : /픽업|워프|기원|조달|모집|튜닝|뽑기|헤드헌팅|extraction/i.test(title) ? 'banner'
+  : /방송|livestream|broadcast/i.test(title) ? 'broadcast'
+  : /쿠폰|교환 ?코드|coupon/i.test(title) ? 'coupon'
+  : /업데이트|버전|update/i.test(title) ? 'update'
   : 'event'
 
 // "+08:00" 같은 시간대 오프셋 (예: Asia/Shanghai)
@@ -31,18 +32,32 @@ export const offsetOf = (timeZone: string, at = new Date()) => {
 // 공지마다 표기와 시간대가 섞여 있고 LLM이 이를 자주 틀려서 코드로 확정한다.
 // 시간대 표기가 없으면 "~" 뒤쪽 시각의 표기를, 그것도 없으면 서버 시간을 따른다. 연도가 없으면 게시일에 가장 가까운 해를 쓴다.
 const LABEL = String.raw`(?:\s*\(?\s*(KST|한국 ?시간|UTC\+\d{1,2}|서버 ?시간)(?: ?기준)?\s*\)?)?`
-const DATE = String.raw`(?:(\d{4})(?:\s*년\s*|[/.\-]))?(?<![\d.])(\d{1,2})(?:\s*월\s*|[/.\-])(\d{1,2})(?:\s*일|\.)?\s*(?:\(\s*[월화수목금토일]\s*\))?`
-const TIME = String.raw`(오전|새벽|오후|낮)?\s*(\d{1,2})(?:\s*시(?:\s*(\d{1,2})\s*분)?|:(\d{2})(?::\d{2})?)(?!\d)`
+// 영어 요일 "(Thu)"와 "10:00 AM"은 Steam 공지(림버스 컴퍼니) 표기
+const DATE = String.raw`(?:(\d{4})(?:\s*년\s*|[/.\-])|(?<![\d.]))(\d{1,2})(?:\s*월\s*|[/.\-])(\d{1,2})(?:\s*일|\.)?\s*(?:\(\s*(?:[월화수목금토일]|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\.?)\s*\))?`
+const TIME = String.raw`(오전|새벽|오후|낮)?\s*(\d{1,2})(?:\s*시(?:\s*(\d{1,2})\s*분)?|:(\d{2})(?::\d{2})?)(?!\d)(?:\s*([AaPp])\.?[Mm]\.?(?![A-Za-z]))?`
 // 날짜 없이 "~ 오후 3시"만 있으면 앞 시각과 같은 날
 const STAMP = new RegExp(`(?:${DATE}\\s*|(?<=[~～]\\s*))${TIME}${LABEL}`, 'g')
 
-export const normalizeTimes = (body: string, serverOffset: string, publishedAt: string) => {
+// Steam(림버스 컴퍼니) 공지의 영어 표기를 위 형식으로 먼저 바꾼다.
+// "Dec. 24th, 2026" → 2026/12/24, "26. 12. 24" → 2026/12/24, "10:00 AM through 12:00 PM on Dec. 24th" → "12/24 10:00 AM ~ 12/24 12:00 PM"
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const EN_DATE = String.raw`\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?:uary|ruary|ch|il|e|y|ust|t|tember|ober|ember)?\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!:)(?:,?\s*(\d{4})\b)?,?`
+const EN_TIME = String.raw`\d{1,2}:\d{2}(?:\s*[AaPp]\.?[Mm]\.?(?![A-Za-z]))?`
+export const fromEnglish = (body: string) =>
+  body
+    .replace(new RegExp(EN_DATE, 'g'), (_, mon: string, d: string, y?: string) => `${y ? `${y}/` : ''}${MONTHS.indexOf(mon.toLowerCase()) + 1}/${d}`)
+    .replace(/(?<![\d.\w])(2\d)\.\s+(1[0-2]|0?[1-9])\.\s+(\d{1,2})(?![\d.:])/g, (_, y: string, mo: string, d: string) => `20${y}/${mo}/${d}`)
+    .replace(new RegExp(`(?:\\bfrom\\s+)?(${EN_TIME})\\s+(?:through|to|until|-|~)\\s+(${EN_TIME})\\s+on\\s+((?:\\d{4}/)?\\d{1,2}/\\d{1,2})`, 'gi'), '$3 $1 ~ $3 $2')
+    .replace(new RegExp(`(${EN_TIME})\\s+(?:through|to|until)\\s+(?=(?:\\d{4}/)?\\d{1,2}/\\d{1,2}|\\d{1,2}:\\d{2})`, 'gi'), '$1 ~ ')
+
+export const normalizeTimes = (raw: string, serverOffset: string, publishedAt: string) => {
+  const body = fromEnglish(raw)
   const pub = Date.parse(publishedAt)
   const pad = (s: string | number) => String(s).padStart(2, '0')
   let day = ''
   let prevEnd = -1
   const found = [...body.matchAll(STAMP)].flatMap((m) => {
-    const [all, y, mo, d, ampm, h, min1, min2, label] = m
+    const [all, y, mo, d, ampm, h, min1, min2, ap, label] = m
     const gap = body.slice(prevEnd, m.index)
     prevEnd = m.index + all.length
     if (mo) {
@@ -50,7 +65,8 @@ export const normalizeTimes = (body: string, serverOffset: string, publishedAt: 
         .reduce((p, c) => (Math.abs(Date.UTC(c, +mo - 1, +d) - pub) < Math.abs(Date.UTC(p, +mo - 1, +d) - pub) ? c : p))
       day = `${year}-${pad(mo)}-${pad(d)}`
     } else if (!/^\s*[~～]\s*$/.test(gap)) return []
-    const hour = ampm === '오후' || ampm === '낮' ? (+h % 12) + 12 : ampm ? +h % 12 : +h
+    const pm = ampm === '오후' || ampm === '낮' || /p/i.test(ap ?? '')
+    const hour = pm ? (+h % 12) + 12 : ampm || ap ? +h % 12 : +h
     if (hour > 23 || Number.isNaN(Date.parse(day))) return []
     return [{ at: m.index, end: prevEnd, text: `${day}T${pad(hour)}:${min1 ? pad(min1) : min2 ?? '00'}:00`, label: label ?? '' }]
   })
@@ -105,7 +121,7 @@ const SYSTEM = `너는 한국어 게임 공지에서 게임 안 일정을 뽑아
 규칙:
 - 시작과 종료가 있는 게임 안 일정만 뽑는다: 버전 업데이트(update), 픽업·워프·기원(banner), 게임 내 이벤트(event), 점검(maintenance), 공식 방송(broadcast), 쿠폰 사용 기간(coupon).
 - 공지 하나에 일정이 여러 개면 모두 뽑는다. 같은 기간의 캐릭터 픽업과 무기 픽업처럼 짝지어진 것은 각각 따로 뽑는다.
-- title은 한국어 30자 이내로, 사이트 달력에 그대로 보일 이름이다. 예: "에이언즈★아하 캐릭터 이벤트 워프".
+- title은 한국어 30자 이내로, 사이트 달력에 그대로 보일 이름이다. 예: "에이언즈★아하 캐릭터 이벤트 워프". 공지가 영어면 제목을 한국어로 옮기되 고유 이름은 공지 표기를 따른다.
 - start_at, end_at은 시간대 오프셋을 붙인 ISO 8601이다 (예: 2026-12-22T15:00:00+08:00). 본문의 시각은 이미 이 형식으로 바꿔 두었으니 오프셋까지 그대로 옮긴다.
 - 시작이 "업데이트 후", "점검 후"처럼 정확한 시각이 없으면 그 업데이트 날짜의 00:00(서버 시간)을 넣고 start_after_update를 true로 한다. 업데이트 날짜가 본문에 없으면 추측하지 말고 게시일의 00:00을 넣는다.
 - 앞으로 있을 업데이트(update)나 공식 방송(broadcast)이 시각 없이 날짜만 공지됐으면 그날 00:00을 start_at, 그날 23:59를 end_at으로 넣고 start_after_update는 false로 한다. 일정이 바뀌었다는 공지면 바뀐 날짜만 뽑는다. 다른 일정의 기간에 "2026/12/23 4.8 버전 업데이트 후"처럼 앞으로 있을 버전 업데이트 날짜가 적혀 있으면 "4.8 버전 업데이트"도 그날 하루짜리 update로 함께 뽑는다.
@@ -122,13 +138,17 @@ const SYSTEM = `너는 한국어 게임 공지에서 게임 안 일정을 뽑아
 // 점검 종료는 "예상 소요 시간 5시간"으로 계산한 값이라 시작만 확인한다.
 export const clean = (items: (Extracted & { image?: number | null })[], i: Pick<ExtractInput, 'title' | 'body' | 'serverOffset' | 'publishedAt'>): Extracted[] => {
   // 가벼운 모델은 가끔 제목의 글자를 깨뜨린다. 낱말의 절반 이상이 공지에 있어야 믿는다.
+  // 영어 공지(Steam)는 제목을 한국어로 옮기므로 이 검사를 하지 않는다.
   const source = (i.title + i.body).replace(/\s/g, '')
+  const korean = /[가-힣]/.test(i.title + i.body)
   const readable = (t: string) => {
+    if (!korean) return true
     const words = t.match(/[\p{L}\p{N}]+/gu) ?? []
     return words.filter((w) => source.includes(w)).length * 2 >= Math.max(1, words.length)
   }
   const images = imagesOf(i.body)
   const text = normalizeTimes(i.body, i.serverOffset, i.publishedAt)
+  const dayText = fromEnglish(i.body) // 날짜만 찾을 때는 시각을 ISO로 바꾸기 전 본문을 본다
   const inBody = new Set(Array.from(text.matchAll(new RegExp(ISO, 'g')), (m) => Date.parse(m[1])))
   // "12/16 12:00 ~ 버전 업데이트 점검 전"처럼 종료가 날짜가 아닌 시작 시각. 모델이 다른 일정의 종료를 붙여도 게시하지 않는다.
   const open = new Set(Array.from(text.matchAll(new RegExp(`${ISO}\\s*[~～]\\s*(?!\\s|${ISO})`, 'g')), (m) => Date.parse(m[1])))
@@ -147,9 +167,9 @@ export const clean = (items: (Extracted & { image?: number | null })[], i: Pick<
     const day = `(?<!\\d)0?${mo}\\s*(?:월|/)\\s*0?${d}(?!\\d)`
     // "12/30(수)로 변경"처럼 날짜만 공지된 업데이트는 하루 일정으로 받는다
     const dayOnly = ['update', 'broadcast'].includes(e.type) && e.start_at.slice(0, 10) === e.end_at.slice(0, 10)
-      && e.start_at.slice(11, 16) === '00:00' && e.end_at.slice(11, 16) === '23:59' && new RegExp(day).test(i.body)
+      && e.start_at.slice(11, 16) === '00:00' && e.end_at.slice(11, 16) === '23:59' && new RegExp(day).test(dayText)
     const known = readable(e.title) && !borrowed(e) && (dayOnly || ((e.start_after_update || has(e.start_at)) && (e.type === 'maintenance' || has(e.end_at))))
-    const update_day_known = e.start_after_update && new RegExp(`${day}[^\\n~]{0,40}후`).test(i.body)
+    const update_day_known = e.start_after_update && new RegExp(`${day}[^\\n~]{0,40}후`).test(dayText)
     // 한국어 공지의 날짜는 한국 날짜다. 서버 시간대(+08:00)로 두면 달력에서 이틀에 걸친다
     const date = e.start_at.slice(0, 10)
     const span = dayOnly ? { start_at: `${date}T00:00:00+09:00`, end_at: `${date}T23:59:00+09:00`, start_after_update: false } : {}

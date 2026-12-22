@@ -1,4 +1,4 @@
-import { fetchOk, getJson, HEADERS, htmlToText, withCover } from './hoyolab.ts'
+import { fetchOk, getJson, HEADERS, htmlToText, mark, withCover } from './hoyolab.ts'
 import type { Parser, Post } from './types.ts'
 
 // 게임별 공식 홈페이지·커뮤니티 공지. 대부분 웹 화면이 쓰는 공개 JSON이라 예고 없이 바뀔 수 있다.
@@ -21,20 +21,23 @@ export const wuwa: Parser = {
   body: async (id) => htmlToText((await getJson(`${wuwaBase}/article/${encodeURIComponent(id)}.json`)).articleContent),
 }
 
-// 블루 아카이브: 넥슨 포럼
+// 블루 아카이브·아주르 프로밀리아: 넥슨 포럼. 게임은 목록 주소의 alias로 구분한다.
 export const nexon: Parser = {
-  list: async (url) =>
-    (await getJson(url)).threads.map((t: { threadId: string; boardId: string; title: string; createDate: number; threadModifyDate: number }) =>
+  list: async (url) => {
+    const alias = new URL(url).searchParams.get('alias')
+    if (!alias) throw new Error(`넥슨 포럼 주소에 alias가 없음: ${url}`)
+    return (await getJson(url)).threads.map((t: { threadId: string; boardId: string; title: string; createDate: number; threadModifyDate: number }) =>
       post(
         {
           external_id: t.threadId,
           title: t.title,
-          url: `https://forum.nexon.com/bluearchive/board_view?board=${t.boardId}&thread=${t.threadId}`,
+          url: `https://forum.nexon.com/${alias}/board_view?board=${t.boardId}&thread=${t.threadId}`,
           published_at: iso(t.createDate * 1000),
         },
         String(t.threadModifyDate),
       ),
-    ),
+    )
+  },
   body: async (id) => {
     const t = await getJson(`https://forum.nexon.com/api/v1/thread/${encodeURIComponent(id)}`)
     return withCover(t.thumbnailImageUrl, htmlToText(t.content))
@@ -132,4 +135,59 @@ export const parseEndfieldBody = (html: string) => {
 export const endfield: Parser = {
   list: async (url) => parseEndfieldList(await getHtml(url)),
   body: async (id) => parseEndfieldBody(await getHtml(`${endfieldBase}/${encodeURIComponent(id)}`)),
+}
+
+// 목록 응답에 본문까지 들어 있는 소스는 목록을 읽을 때 본문을 넣어 두고 body에서 꺼낸다
+const fromList = (bodies: Map<string, string>, id: string) => {
+  const body = bodies.get(id)
+  if (body === undefined) throw new Error(`목록에서 본문을 찾지 못함: ${id}`)
+  return body
+}
+
+// 림버스 컴퍼니: Steam 공식 뉴스 API (키 없이 쓰는 공개 API). 공지는 영어이고 본문이 거의 그림이라 readImages로 글자를 읽는다.
+// 본문은 BBCode이고 그림 주소는 {STEAM_CLAN_IMAGE}로 줄여 적는다.
+export const steamText = (bbcode: string) =>
+  bbcode
+    .replace(/\[img\]\s*(\S+?)\s*\[\/img\]/gi, (_, url: string) => mark(url.replace('{STEAM_CLAN_IMAGE}', 'https://clan.akamai.steamstatic.com/images')))
+    .replace(/\[\/?(p|h\d|list|\*)\]|\[br\]/gi, '\n')
+    .replace(/\[\/?(b|i|u|s|strike|url|quote|code|spoiler|noparse|hr|table|tr|td|th|olist|previewyoutube|dynamiclink)(=[^\]]*)?\]/gi, '')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n\s*\n+/g, '\n')
+    .trim()
+const steamBodies = new Map<string, string>()
+export const steam: Parser = {
+  list: async (url) => {
+    const appid = new URL(url).searchParams.get('appid')
+    return (await getJson(url)).appnews.newsitems.map((n: { gid: string; title: string; date: number; contents: string }) => {
+      steamBodies.set(n.gid, steamText(n.contents))
+      return post({ external_id: n.gid, title: n.title, url: `https://store.steampowered.com/news/app/${appid}/view/${n.gid}`, published_at: iso(n.date * 1000) })
+    })
+  },
+  body: async (id) => fromList(steamBodies, id),
+}
+
+// 실버 팰리스: 비공식 팬 사이트 실버 팰리스 연구소의 일정표. 공식 일정표를 옮긴 표를 마크다운으로도 내 준다 (robots.txt가 AI 수집도 허용).
+// 일정표 페이지 하나를 공지 한 건으로 보고, 페이지의 updated 날짜가 바뀌면 다시 추출한다.
+export const parseLabPage = (md: string, url: string): { post: Post; body: string } => {
+  const front = md.match(/^---\n([\s\S]*?)\n---\n/)
+  if (!front) throw new Error(`일정표 머리말을 찾지 못함: ${url}`)
+  const field = (k: string) => front[1].match(new RegExp(`^${k}: "?(.*?)"?$`, 'm'))?.[1]
+  const updated = field('updated')
+  if (!updated || !/^\d{4}-\d\d-\d\d$/.test(updated)) throw new Error(`일정표 갱신일을 찾지 못함: ${url}`)
+  // 공략·도구 안내 같은 뒷부분은 일정이 아니라 잘라낸다
+  const rest = md.slice(front[0].length)
+  const cut = rest.search(/^## 관련/m)
+  return {
+    post: { external_id: field('page_id') ?? url, title: field('title') ?? '일정표', url: field('canonical') ?? url, published_at: iso(Date.parse(`${updated}T00:00:00+09:00`)), version: updated },
+    body: (cut < 0 ? rest : rest.slice(0, cut)).trim(),
+  }
+}
+const labBodies = new Map<string, string>()
+export const silverpalacelab: Parser = {
+  list: async (url) => {
+    const { post: p, body } = parseLabPage(await (await fetchOk(url)).text(), url)
+    labBodies.set(p.external_id, body)
+    return [p]
+  },
+  body: async (id) => fromList(labBodies, id),
 }
