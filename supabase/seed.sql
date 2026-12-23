@@ -18,7 +18,8 @@ insert into games (slug, name, publisher, color, sort) values
   ('limbus',      '림버스 컴퍼니',      'Project Moon',   '#b91c1c', 13),
   ('nte',         '이환',               'Hotta Studio',   '#a855f7', 14),
   ('azurpromilia', '아주르 프로밀리아', '넥슨',           '#06b6d4', 15),
-  ('reverse1999', '리버스: 1999',       'HaoPlay',        '#a16207', 16)
+  ('reverse1999', '리버스: 1999',       'HaoPlay',        '#a16207', 16),
+  ('stellasora',  '스텔라 소라',        'Yostar',         '#84cc16', 17)
 on conflict (slug) do nothing;
 
 -- 공식 앱 아이콘 (Google Play)
@@ -38,7 +39,8 @@ update games g set icon_url = 'https://play-lh.googleusercontent.com/' || v.path
   ('limbus', 'mnqUeIK2w48bqiVf9w3h-6w0SuHrwx1Xh5DFhHHjgcu9x29qGIzs4EO9QeWtmZ42YzPOC29uU2Q73h25Nz9PCQ'),
   ('nte', 'TGl3DdDbi4hty6ooOhEvv_2s5tkpGLbL6derP8y5hK-_Bw--Ve375b08ba9HHQ9ueRpoQ9oye1T_T24BJriLUmw'),
   ('azurpromilia', '3RQcMLdaNzl3OpgQPr3cnwwbFeVyZq_iE3bmh7cs9f9YUZnl07MtWxCcKAsfRhrt47DFFAl1IQvyp2CRYIyN1cY'),
-  ('reverse1999', 'EVu4ax1GxxSB2Adpbj9Lhu2D2Mnhwkt1hFlCHh0drUzaK-ChepMedhKEGxkokM9V3TmJXPnEGYLGzkzKgb_n')
+  ('reverse1999', 'EVu4ax1GxxSB2Adpbj9Lhu2D2Mnhwkt1hFlCHh0drUzaK-ChepMedhKEGxkokM9V3TmJXPnEGYLGzkzKgb_n'),
+  ('stellasora', 'Z2nWaWU-7Crm6a8aWpBTy3bn9_ZDPacFjstvaOR0Wnll1LNhOt3Vs2oHlpxjth4Cio-b_IUZwTaNoOQPYjxnZA')
 ) as v(slug, path) where g.slug = v.slug and g.icon_url is null;
 
 -- 오늘 기준 상대 날짜라 언제 실행해도 달력에 보인다.
@@ -71,6 +73,7 @@ on conflict (game_id, url) do nothing;
 
 -- 그 밖의 공식 채널. 점검 공지가 있는 소스를 먼저 넣는다 (뒤 소스의 "점검 후 ~" 시작을 채우는 데 쓴다).
 -- 명일방주·트릭컬·리버스: 1999·이환은 일정 공지가 네이버에만 있고 네이버 약관이 자동 수집을 금지해서 넣지 않는다.
+-- 스텔라 소라는 공식 사이트(요스타) 이용약관이 자동 수집을 금지해서 넣지 않는다.
 -- 실버 팰리스는 공식 채널 대신 수집을 허용하는 비공식 팬 사이트(실버 팰리스 연구소)의 일정표를 읽는다.
 insert into sources (game_id, kind, url, parser_key)
 select g.id, 'site', v.url, v.parser_key

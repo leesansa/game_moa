@@ -35,6 +35,8 @@ const LABEL = String.raw`(?:\s*\(?\s*(KST|한국 ?시간|UTC\+\d{1,2}|서버 ?�
 // 영어 요일 "(Thu)"와 "10:00 AM"은 Steam 공지(림버스 컴퍼니) 표기
 const DATE = String.raw`(?:(\d{4})(?:\s*년\s*|[/.\-])|(?<![\d.]))(\d{1,2})(?:\s*월\s*|[/.\-])(\d{1,2})(?:\s*일|\.)?\s*(?:\(\s*(?:[월화수목금토일]|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\.?)\s*\))?`
 const TIME = String.raw`(오전|새벽|오후|낮)?\s*(\d{1,2})(?:\s*시(?:\s*(\d{1,2})\s*분)?|:(\d{2})(?::\d{2})?)(?!\d)(?:\s*([AaPp])\.?[Mm]\.?(?![A-Za-z]))?`
+// "06:59 점검 전까지 (한국 시간)"처럼 시각과 떨어져 적힌 표기. 표의 다른 칸이나 다른 시각의 표기를 빌려 오지 않게 숫자·줄바꿈·| 앞에서 멈춘다.
+const FAR_LABEL = /^[^\n|()\d]{1,25}\(\s*(KST|한국 ?시간)(?: ?기준)?\s*\)/
 // 날짜 없이 "~ 오후 3시"만 있으면 앞 시각과 같은 날
 const STAMP = new RegExp(`(?:${DATE}\\s*|(?<=[~～]\\s*))${TIME}${LABEL}`, 'g')
 
@@ -46,6 +48,7 @@ const EN_TIME = String.raw`\d{1,2}:\d{2}(?:\s*[AaPp]\.?[Mm]\.?(?![A-Za-z]))?`
 export const fromEnglish = (body: string) =>
   body
     .replace(new RegExp(EN_DATE, 'g'), (_, mon: string, d: string, y?: string) => `${y ? `${y}/` : ''}${MONTHS.indexOf(mon.toLowerCase()) + 1}/${d}`)
+    .replace(/(?<![\d./\w])(2\d)\/(1[0-2]|0?[1-9])\/(\d{1,2})(?![\d/])/g, '20$1/$2/$3') // 26/12/24 → 2026/12/24
     .replace(/(?<![\d.\w])(2\d)\.\s+(1[0-2]|0?[1-9])\.\s+(\d{1,2})(?![\d.:])/g, (_, y: string, mo: string, d: string) => `20${y}/${mo}/${d}`)
     .replace(new RegExp(`(?:\\bfrom\\s+)?(${EN_TIME})\\s+(?:through|to|until|-|~)\\s+(${EN_TIME})\\s+on\\s+((?:\\d{4}/)?\\d{1,2}/\\d{1,2})`, 'gi'), '$3 $1 ~ $3 $2')
     .replace(new RegExp(`(${EN_TIME})\\s+(?:through|to|until)\\s+(?=(?:\\d{4}/)?\\d{1,2}/\\d{1,2}|\\d{1,2}:\\d{2})`, 'gi'), '$1 ~ ')
@@ -68,13 +71,13 @@ export const normalizeTimes = (raw: string, serverOffset: string, publishedAt: s
     const pm = ampm === '오후' || ampm === '낮' || /p/i.test(ap ?? '')
     const hour = pm ? (+h % 12) + 12 : ampm || ap ? +h % 12 : +h
     if (hour > 23 || Number.isNaN(Date.parse(day))) return []
-    return [{ at: m.index, end: prevEnd, text: `${day}T${pad(hour)}:${min1 ? pad(min1) : min2 ?? '00'}:00`, label: label ?? '' }]
+    return [{ at: m.index, end: prevEnd, text: `${day}T${pad(hour)}:${min1 ? pad(min1) : min2 ?? '00'}:00`, label: label ?? body.slice(prevEnd).match(FAR_LABEL)?.[1] ?? '' }]
   })
   let out = ''
   let pos = 0
   found.forEach((f, i) => {
     const next = found[i + 1]
-    const label = f.label || (next && /^\s*[~～]\s*$/.test(body.slice(f.end, next.at)) ? next.label : '')
+    const label = f.label || (next && /^\s*(?:[~～]|부터)\s*$/.test(body.slice(f.end, next.at)) ? next.label : '')
     const tz = /KST|한국/.test(label) ? '+09:00' : label.startsWith('UTC') ? `+${pad(label.slice(4))}:00` : serverOffset
     out += body.slice(pos, f.at) + f.text + tz
     pos = f.end
@@ -134,13 +137,16 @@ const SYSTEM = `너는 한국어 게임 공지에서 게임 안 일정을 뽑아
 - confidence는 0~1이다. 날짜와 시각이 본문에 그대로 적혀 있으면 0.9 이상, 추측이 들어가면 0.7 이하로 한다.
 - 일정이 없으면 events를 빈 배열로 둔다. 본문에 없는 일정을 지어내지 않는다.`
 
+// 보상 지급·우편 보관 기간은 프롬프트에서 빼라고 해도 모델이 가끔 뽑는다
+const REWARD = /(보상|우편).*(지급|수령|보관|기간)/
+
 // 제목을 맞추고, 본문에 없는 시각을 쓴 일정은 신뢰도를 낮춰 자동 게시를 막는다 (모델이 매긴 신뢰도는 추측이어도 높다).
 // 점검 종료는 "예상 소요 시간 5시간"으로 계산한 값이라 시작만 확인한다.
 export const clean = (items: (Extracted & { image?: number | null })[], i: Pick<ExtractInput, 'title' | 'body' | 'serverOffset' | 'publishedAt'>): Extracted[] => {
   // 가벼운 모델은 가끔 제목의 글자를 깨뜨린다. 낱말의 절반 이상이 공지에 있어야 믿는다.
   // 영어 공지(Steam)는 제목을 한국어로 옮기므로 이 검사를 하지 않는다.
   const source = (i.title + i.body).replace(/\s/g, '')
-  const korean = /[가-힣]/.test(i.title + i.body)
+  const korean = /[가-힣]/.test(i.title + i.body.replace(IMAGE, '')) // [그림:주소] 표시의 한글은 공지 글이 아니다
   const readable = (t: string) => {
     if (!korean) return true
     const words = t.match(/[\p{L}\p{N}]+/gu) ?? []
@@ -162,7 +168,7 @@ export const clean = (items: (Extracted & { image?: number | null })[], i: Pick<
     return own && Date.parse(own[1]) === start ? Date.parse(own[2]) !== end : !ranges.has(`${start}~${end}`)
   }
   const has = (t: string) => inBody.has(Date.parse(t))
-  return items.map(({ image, ...e }) => {
+  return items.filter((e) => !REWARD.test(e.title)).map(({ image, ...e }) => {
     const [, mo, d] = e.start_at.slice(0, 10).split('-').map(Number)
     const day = `(?<!\\d)0?${mo}\\s*(?:월|/)\\s*0?${d}(?!\\d)`
     // "12/30(수)로 변경"처럼 날짜만 공지된 업데이트는 하루 일정으로 받는다
