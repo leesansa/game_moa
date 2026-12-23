@@ -257,3 +257,30 @@ test('날짜만 공지된 업데이트는 시각과 함께 적힌 날짜로도 �
 test('두 자리 연도 표기는 한국어 점 날짜를 건드리지 않는다', () => {
   for (const t of ['12. 24. 11:00 ~ 12. 31. 04:59 이벤트', '보상 x10. 12. 5 개']) assert.equal(fromEnglish(t), t)
 })
+
+test('그림으로만 된 영어 공지도 한국어로 옮긴 제목을 자동 게시할 수 있음', () => {
+  // 본문의 [그림:주소] 표시에 든 한글 때문에 한국어 공지로 보면 안 된다
+  const body = 'Target Extraction [Outis] (26/12/24 12:00 ~ 27/1/7 10:00 (KST))\n[그림:https://clan.akamai.steamstatic.com/images/1/a.png]'
+  const item: Extracted = { type: 'banner', title: '오티스 대상 추출', start_at: '2026-12-24T12:00:00+09:00', end_at: '2027-01-07T10:00:00+09:00', start_after_update: false, confidence: 0.95 }
+  const [e] = clean([item], { title: '2026, Dec. 24th Scheduled Update Notice', body, serverOffset: '+09:00', publishedAt: '2026-12-21T09:14:55Z' })
+  assert.equal(e.confidence, 0.95)
+  // 두 자리 연도 앞뒤가 날짜가 아니면 그대로 둔다
+  for (const t of ['1/26/12/24', '26/13/24', '3.26/12/24']) assert.equal(fromEnglish(t), t)
+})
+
+test('시각과 떨어져 적힌 (한국 시간) 표기도 따른다', () => {
+  const at = (s: string) => normalizeTimes(s, '+08:00', '2026-12-22T00:00:00Z')
+  assert.equal(at('12/19 19:00부터 1/25 06:59 점검 전까지 (한국 시간)'), '2026-12-19T19:00:00+09:00부터 2027-01-25T06:59:00+09:00 점검 전까지 (한국 시간)')
+  assert.equal(at('12/16 21:00 ~ 서버 업데이트 점검 전까지 (KST)'), '2026-12-16T21:00:00+09:00 ~ 서버 업데이트 점검 전까지 (KST)')
+  // 다른 칸, 다른 줄, 다른 시각의 표기는 빌려 오지 않는다
+  assert.equal(at('12/16 21:00 시작 | 안내 (KST)'), '2026-12-16T21:00:00+08:00 시작 | 안내 (KST)')
+  assert.equal(at('12/16 21:00 시작\n안내 (KST)'), '2026-12-16T21:00:00+08:00 시작\n안내 (KST)')
+  assert.equal(at('12/16 21:00 시작, 12/17 10:00 (KST)'), '2026-12-16T21:00:00+08:00 시작, 2026-12-17T10:00:00+09:00')
+})
+
+test('보상 지급·우편 기간은 일정으로 받지 않음', () => {
+  const body = '확정 횟수 오류 보상 12/19 19:00 ~ 1/25 06:59 (KST)'
+  const item = (title: string): Extracted => ({ type: 'event', title, start_at: '2026-12-19T19:00:00+09:00', end_at: '2027-01-25T06:59:00+09:00', start_after_update: false, confidence: 0.9 })
+  const titles = clean(['확정 횟수 오류 보상 지급 기간', '안정제 특별 보급 우편 기간', '보상 2배 캠페인'].map(item), { title: '안내', body, serverOffset: '+08:00', publishedAt: '2026-12-22T00:00:00Z' }).map((e) => e.title)
+  assert.deepEqual(titles, ['보상 2배 캠페인'])
+})
