@@ -5,6 +5,7 @@ import { EventForm } from '@/components/admin/forms'
 import { EmptyState, GameIcon, SourceLink, TypeBadge } from '@/components/ScheduleUI'
 import { requestTime } from '@/lib/date'
 import { kstInput } from '@/lib/admin-form'
+import { showable } from '@/lib/image-hosts'
 import { requireAdmin } from '@/lib/supabase'
 import type { Game, GameEvent } from '@/lib/types'
 
@@ -32,6 +33,7 @@ async function Events({ searchParams }: { searchParams: Promise<Params> }) {
   const game = one('game')
   const q = one('q').trim()
   const ended = one('ended') === '1'
+  const noimg = one('noimg') === '1'
   const page = Math.max(1, Math.trunc(Number(one('page'))) || 1)
   const now = new Date(requestTime()).toISOString()
 
@@ -47,6 +49,7 @@ async function Events({ searchParams }: { searchParams: Promise<Params> }) {
       .eq('status', s)
     if (gameId) query = query.eq('game_id', gameId)
     if (q) query = query.ilike('title', `%${q.replace(/[\\%_]/g, '\\$&')}%`)
+    if (noimg) query = query.is('image_url', null)
     if (!ended) query = query.gte('end_at', now)
     return query
   }
@@ -59,7 +62,7 @@ async function Events({ searchParams }: { searchParams: Promise<Params> }) {
   const rows = current.data as Row[]
   const pages = Math.max(1, Math.ceil((current.count ?? 0) / PAGE))
   const href = (patch: Record<string, string>) =>
-    `/admin?${new URLSearchParams(Object.entries({ status, game, q, ended: ended ? '1' : '', ...patch }).filter(([, v]) => v))}`
+    `/admin?${new URLSearchParams(Object.entries({ status, game, q, ended: ended ? '1' : '', noimg: noimg ? '1' : '', ...patch }).filter(([, v]) => v))}`
 
   return (
     <div className="space-y-5">
@@ -82,6 +85,7 @@ async function Events({ searchParams }: { searchParams: Promise<Params> }) {
           </select>
           <input name="q" defaultValue={q} placeholder="제목 검색" aria-label="제목 검색" className="min-h-10 min-w-32 flex-1 rounded-lg border border-line bg-surface px-3" />
           <label className="inline-flex min-h-10 items-center gap-1.5 text-xs text-muted"><input type="checkbox" name="ended" value="1" defaultChecked={ended} className="accent-accent" />지난 일정 포함</label>
+          <label className="inline-flex min-h-10 items-center gap-1.5 text-xs text-muted"><input type="checkbox" name="noimg" value="1" defaultChecked={noimg} className="accent-accent" />이미지 없는 일정만</label>
           <button className="min-h-10 rounded-lg border border-line bg-surface px-4 font-semibold hover:border-accent">찾기</button>
         </form>
       </div>
@@ -101,6 +105,7 @@ async function Events({ searchParams }: { searchParams: Promise<Params> }) {
                       <span className="text-sm font-semibold [overflow-wrap:anywhere]">{e.title}</span>
                       <span className="text-xs tabular-nums text-muted">{kstInput(e.start_at).replace('T', ' ')} – {kstInput(e.end_at).replace('T', ' ')}</span>
                       {e.collected_title !== null ? <span className="text-[11px] text-accent">직접 수정함</span> : status === 'draft' && <span className="text-[11px] text-muted">신뢰도 {e.confidence.toFixed(2)}</span>}
+                      {!showable(e.image_url) && <span className="text-[11px] text-muted">이미지 없음</span>}
                     </span>
                   </summary>
                   <div className="space-y-3 border-t border-line bg-soft/50 p-4">
