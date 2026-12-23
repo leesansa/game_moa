@@ -113,7 +113,8 @@ export async function saveEvent(
     status: e.status,
     updated_at: new Date().toISOString(),
   }
-  if (old) must(await db.from('events').update({ ...row, version: old.version + 1 }).eq('id', old.id), 'events 수정')
+  // 읽은 뒤에 관리자가 고쳤으면 version이 달라져 아무것도 바꾸지 않는다
+  if (old) must(await db.from('events').update({ ...row, version: old.version + 1 }).eq('id', old.id).eq('version', old.version), 'events 수정')
   else must(await db.from('events').insert(row), 'events 추가')
 }
 
