@@ -103,7 +103,7 @@ flowchart LR
 | **일정 추출** | Gemini API (`@google/genai`) | 긴 공지에서 일정을 뽑고, 그림으로 된 공지의 글자도 읽음 |
 | **결과 검사** | Zod, 직접 만든 검증 규칙 | AI 응답의 형식을 검사하고, 본문에 없는 날짜를 쓴 일정은 숨김 |
 | **저장** | Supabase (PostgreSQL) | 공지 원문, 일정, 실행 기록을 저장 |
-| **테스트** | Node.js 내장 테스트 | 22개를 통과해야 수집을 시작 |
+| **테스트** | Node.js 내장 테스트 | 모두 통과해야 수집을 시작 |
 
 ---
 
@@ -151,7 +151,7 @@ const PARSERS: Record<string, Parser> = { hoyolab: { list: listPosts, body: post
 const year = y ?? [-1, 0, 1].map((n) => new Date(pub).getUTCFullYear() + n)
   .reduce((p, c) => (Math.abs(Date.UTC(c, +mo - 1, +d) - pub) < Math.abs(Date.UTC(p, +mo - 1, +d) - pub) ? c : p))
 // …
-const label = f.label || (next && /^\s*[~～]\s*$/.test(body.slice(f.end, next.at)) ? next.label : '')
+const label = f.label || (next && /^\s*(?:[~～]|부터)\s*$/.test(body.slice(f.end, next.at)) ? next.label : '')
 const tz = /KST|한국/.test(label) ? '+09:00' : label.startsWith('UTC') ? `+${pad(label.slice(4))}:00` : serverOffset
 ```
 
@@ -181,7 +181,7 @@ return schema.parse(JSON.parse(res.text))
 ```ts
 const inBody = new Set(/* 본문에 있는 모든 시각 */)
 const has = (t: string) => inBody.has(Date.parse(t))
-return items.map(({ image, ...e }) => {
+return items.filter((e) => !REWARD.test(e.title)).map(({ image, ...e }) => {
   const known = readable(e.title) && !borrowed(e) && (dayOnly || ((e.start_after_update || has(e.start_at)) && (e.type === 'maintenance' || has(e.end_at))))
   // …
   return { ...e, ...span, title: cleanTitle(e.title), update_day_known, image_url: images[(image ?? 0) - 1] ?? null, confidence: known ? e.confidence : Math.min(e.confidence, 0.5) }
@@ -216,10 +216,14 @@ return e.update_day_known ? { ...e, start_at: `${day}T00:00:00+09:00`, start_aft
 [`collector/src/db.ts`](collector/src/db.ts)의 `saveEvent`: 공지가 수정되면 새로 넣지 않고 기존 일정을 고쳐야 합니다. 그런데 제목만 비교하면 "2배 캠페인 1차"처럼 **매달 반복되는 일정이 지난 회차를 덮어씁니다.** 그래서 제목이 같고, 같은 공지에서 왔거나 기간이 겹칠 때만 같은 일정으로 봅니다. 다른 공지가 어순이나 수식어만 바꿔 적은 일정은, 종류와 종료 시각이 같고 짧은 제목의 낱말이 모두 들어 있으면 하나로 합칩니다.
 
 ```ts
-const same = `raw_post_id.eq.${e.raw_post_id},and(start_at.lte.${iso(e.end_at)},end_at.gte.${iso(e.start_at)})`
-// …
+const near = must(
+  await db.from('events').select(/* … */).eq('game_id', e.game_id)
+    .or(`raw_post_id.eq.${e.raw_post_id},and(start_at.lte.${iso(e.end_at)},end_at.gte.${iso(e.start_at)})`).order('id'),
+  'events 조회',
+)!
+// … near에서 같은 일정(old)을 찾는다
 // 관리자가 손댄 일정은 덮어쓰지 않는다. 제목·종류·시각을 바꿨을 수 있어 수집 당시 제목으로도 찾는다.
-const edited = old ? null : must(await find().eq('collected_title', e.title).maybeSingle(), 'events 조회')
+const edited = !old && near.some((o) => o.collected_title === e.title)
 if (edited || old?.collected_title || old?.status === 'rejected') return
 ```
 
@@ -342,10 +346,10 @@ export async function saveEvent(prev: FormState, fd: FormData): Promise<FormStat
 
 ## 테스트
 
-Node 내장 테스트로 35개를 돌립니다. 실제 공지에서 나온 표기를 그대로 사례로 씁니다.
+Node 내장 테스트를 돌립니다. 실제 공지에서 나온 표기를 그대로 사례로 씁니다.
 
-- **수집기 22개**: 제목 분류, 그림과 일정 잇기, 시각 변환, 지어낸 날짜 걸러내기, "점검 후" 채우기, 카페 본문 자르기
-- **사이트 13개**: 한국 시간 계산, 마감 임박 판단, 달력 막대 위치, 게임 정렬, 관리자 입력 검사
+- **수집기**: 제목 분류, 그림과 일정 잇기, 시각 변환, 지어낸 날짜 걸러내기, "점검 후" 채우기, 카페 본문 자르기, 같은 일정 판단과 관리자 수정 지키기
+- **사이트**: 한국 시간 계산, 마감 임박 판단, 달력 막대 위치, 게임 정렬, 관리자 입력 검사, 허용한 그림 서버 확인
 
 수집 워크플로는 매번 타입 검사와 테스트를 먼저 통과해야 수집을 시작합니다([`collect.yml`](.github/workflows/collect.yml)).
 
@@ -357,7 +361,7 @@ Node 내장 테스트로 35개를 돌립니다. 실제 공지에서 나온 표�
 ├─ collector/src/
 │  ├─ main.ts        한 번 실행할 때의 전체 흐름
 │  ├─ hoyolab.ts     HoYoLAB 파서, 공통 요청 함수
-│  ├─ sites.ts       그 밖의 채널 파서 6개
+│  ├─ sites.ts       그 밖의 채널 파서 8개
 │  ├─ extract.ts     제목 분류, 시각 변환, LLM · 규칙 추출
 │  ├─ image.ts       배너로 쓸 그림 고르기
 │  ├─ validate.ts    게시 여부 판단, "점검 후" 시작 시각

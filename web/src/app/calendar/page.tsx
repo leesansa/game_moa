@@ -57,11 +57,12 @@ async function Board({ searchParams }: { searchParams: Promise<Params> }) {
   const from = monthOf(isYmd(fromParam) ? fromParam : today)
   const days = dayDiff(from, addMonths(from, 1))
   const to = addDays(from, days - 1)
-  const view = one('view') === 'calendar' || one('view') === 'list' ? one('view') : undefined
+  const view = (['calendar', 'list'] as const).find(value => value === one('view'))
   const sort = one('sort') === 'name' ? 'name' : undefined // 기본은 마감순
   const pickedTypes = list('types')
-  // 다른 달을 보고 있어도 '진행 중'과 '마감 가까운 일정'은 오늘 기준으로 보여 준다
-  const [{ games, events }, current] = await Promise.all([getBoardData(from, to), getBoardData(today, today)])
+  // 다른 달을 보고 있어도 '진행 중'과 '마감 가까운 일정'은 오늘 기준으로 보여 준다. 이번 달 일정에는 오늘 것이 이미 들어 있다.
+  const board = getBoardData(from, to)
+  const [{ games, events }, current] = await Promise.all([board, from === monthOf(today) ? board : getBoardData(today, today)])
   // 주소에 게임이 없으면 지난번에 고른 관심 게임을 쓴다
   const favorites = one('games') || (await cookies()).get(FAVORITES)?.value || ''
   const pickedGames = favorites.split(',').filter(slug => games.some(game => game.slug === slug))

@@ -43,20 +43,21 @@ export async function markSource(db: SupabaseClient, s: Source, ok: boolean): Pr
   return fails
 }
 
-// 새 글이거나 수정된 글을 저장하고 id를 돌려준다 (수정 여부는 seenPost의 해시로 먼저 확인)
-export async function saveRawPost(db: SupabaseClient, sourceId: number, p: Post, body: string, hash: string) {
-  const row = { source_id: sourceId, external_id: p.external_id, title: p.title, body, url: p.url, published_at: p.published_at, content_hash: hash, fetched_at: new Date().toISOString(), extract_status: 'pending' }
+// 새 글이거나 수정된 글을 저장하고 id를 돌려준다 (수정 여부는 seenPosts의 해시로 먼저 확인)
+export async function saveRawPost(db: SupabaseClient, sourceId: number, p: Post, body: string, hash: string, status: 'pending' | 'skipped') {
+  const row = { source_id: sourceId, external_id: p.external_id, title: p.title, body, url: p.url, published_at: p.published_at, content_hash: hash, fetched_at: new Date().toISOString(), extract_status: status }
   return must(await db.from('raw_posts').upsert(row, { onConflict: 'source_id,external_id' }).select('id').single(), 'raw_posts 저장')!.id as number
 }
 
-export async function setExtractStatus(db: SupabaseClient, id: number, status: 'done' | 'skipped' | 'failed') {
+export async function setExtractStatus(db: SupabaseClient, id: number, status: 'done' | 'failed') {
   must(await db.from('raw_posts').update({ extract_status: status }).eq('id', id), 'raw_posts 상태')
 }
 
+// 이 소스에서 이미 본 글의 해시 (글 번호 → 해시).
 // 끝까지 처리한 글만 본 것으로 친다. 실패(failed)나 수집이 도중에 끊겨 남은 pending은 다시 처리한다.
-export async function seenPost(db: SupabaseClient, sourceId: number, externalId: string) {
-  const r = must(await db.from('raw_posts').select('content_hash').in('extract_status', ['done', 'skipped']).eq('source_id', sourceId).eq('external_id', externalId).maybeSingle(), 'raw_posts 조회')
-  return r?.content_hash as string | undefined
+export async function seenPosts(db: SupabaseClient, sourceId: number) {
+  const rows = must(await db.from('raw_posts').select('external_id, content_hash').in('extract_status', ['done', 'skipped']).eq('source_id', sourceId), 'raw_posts 조회')!
+  return new Map(rows.map((r) => [r.external_id as string, r.content_hash as string]))
 }
 
 // 짧은 제목의 낱말이 모두 긴 제목에 들어 있는지 ("기원: 극야의 첫 여명"과 "극야의 첫 여명 캐릭터 기원"처럼 어순이 달라도 같다)
@@ -73,29 +74,22 @@ export async function saveEvent(
   e: Extracted & { game_id: number; raw_post_id: number; source_url: string; status: 'published' | 'draft' },
 ) {
   const iso = (t: string) => new Date(t).toISOString()
-  const same = `raw_post_id.eq.${e.raw_post_id},and(start_at.lte.${iso(e.end_at)},end_at.gte.${iso(e.start_at)})`
-  const find = () => db.from('events').select('id, version, status, collected_title, image_url').eq('game_id', e.game_id).or(same).limit(1)
-  const same_title = must(
-    await (e.type === 'maintenance' ? find().eq('type', e.type).eq('start_at', e.start_at) : find().eq('type', e.type).eq('title', e.title)).maybeSingle(),
-    'events 조회',
-  )
-  // 미리보기와 본 공지처럼 다른 공지가 같은 일정을 "종말의 환영", "종말의 환영•항법과 어둠"으로 달리 적으면 하나로 본다
-  const twins = same_title ? [] : must(
-    await db.from('events').select('id, version, status, collected_title, image_url, title')
-      .eq('game_id', e.game_id).eq('type', e.type).eq('end_at', iso(e.end_at)).or(`raw_post_id.is.null,raw_post_id.neq.${e.raw_post_id}`), // 직접 넣은 일정은 raw_post_id가 없다
+  const at = (t: string) => Date.parse(t)
+  // 같은 일정일 수 있는 것: 같은 공지에서 왔거나 기간이 겹치는 일정
+  const near = must(
+    await db.from('events').select('id, version, status, collected_title, image_url, title, type, raw_post_id, start_at, end_at').eq('game_id', e.game_id)
+      .or(`raw_post_id.eq.${e.raw_post_id},and(start_at.lte.${iso(e.end_at)},end_at.gte.${iso(e.start_at)})`).order('id'),
     'events 조회',
   )!
-  // 날마다 다시 읽는 일정표(실버 팰리스)는 LLM이 같은 일정을 "붉은 장미 픽업", "붉은 장미 한정 픽업"처럼 달리 적을 수 있다.
-  // 같은 공지에서 기간이 겹치고 제목이 비슷하면 같은 일정으로 본다.
-  const siblings = same_title ? [] : must(
-    await db.from('events').select('id, version, status, collected_title, image_url, title')
-      .eq('game_id', e.game_id).eq('type', e.type).eq('raw_post_id', e.raw_post_id)
-      .lte('start_at', iso(e.end_at)).gte('end_at', iso(e.start_at)),
-    'events 조회',
-  )!
-  const old = same_title ?? [...twins, ...siblings].find((t) => sameTitle(t.title, e.title)) ?? null
+  const typed = near.filter((o) => o.type === e.type)
+  const old = typed.find((o) => (e.type === 'maintenance' ? at(o.start_at) === at(e.start_at) : o.title === e.title))
+    // 미리보기와 본 공지처럼 다른 공지가 같은 일정을 "종말의 환영", "종말의 환영•항법과 어둠"으로 달리 적으면 하나로 본다 (종료 시각이 같을 때만)
+    ?? typed.find((o) => o.raw_post_id !== e.raw_post_id && at(o.end_at) === at(e.end_at) && sameTitle(o.title, e.title))
+    // 날마다 다시 읽는 일정표(실버 팰리스)는 LLM이 같은 일정을 "붉은 장미 픽업", "붉은 장미 한정 픽업"처럼 달리 적을 수 있다.
+    // 같은 공지에서 기간이 겹치고 제목이 비슷하면 같은 일정으로 본다.
+    ?? typed.find((o) => o.raw_post_id === e.raw_post_id && at(o.start_at) <= at(e.end_at) && at(o.end_at) >= at(e.start_at) && sameTitle(o.title, e.title))
   // 관리자가 손댄 일정은 덮어쓰지 않는다. 제목·종류·시각을 바꿨을 수 있어 수집 당시 제목으로도 찾는다.
-  const edited = old ? null : must(await find().eq('collected_title', e.title).maybeSingle(), 'events 조회')
+  const edited = !old && near.some((o) => o.collected_title === e.title)
   if (edited || old?.collected_title || old?.status === 'rejected') return
   // 확실하지 않은 추출(draft)이 이미 게시한 일정을 숨기지 않게 한다
   if (old?.status === 'published' && e.status === 'draft') return
