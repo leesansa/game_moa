@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { sameTitle } from './db.ts'
-import { clean, cleanTitle, fromEnglish, imagesOf, extractByRules, isImagePost, isScheduleTitle, normalizeTimes, numberImages, offsetOf } from './extract.ts'
+import { clean, cleanTitle, fromEnglish, imagesOf, extractByRules, isImagePost, isScheduleTitle, normalizeTimes, numberImages, offsetOf, userText } from './extract.ts'
 import { check, resolveAfterUpdate } from './validate.ts'
 import { htmlToText, withCover } from './hoyolab.ts'
 import { fitsBanner, imageSize } from './image.ts'
@@ -283,4 +283,11 @@ test('보상 지급·우편 기간은 일정으로 받지 않음', () => {
   const item = (title: string): Extracted => ({ type: 'event', title, start_at: '2026-12-19T19:00:00+09:00', end_at: '2027-01-25T06:59:00+09:00', start_after_update: false, confidence: 0.9 })
   const titles = clean(['확정 횟수 오류 보상 지급 기간', '안정제 특별 보급 우편 기간', '보상 2배 캠페인'].map(item), { title: '안내', body, serverOffset: '+08:00', publishedAt: '2026-12-22T00:00:00Z' }).map((e) => e.title)
   assert.deepEqual(titles, ['보상 2배 캠페인'])
+})
+
+test('다시 읽는 공지는 전에 뽑은 제목을 LLM에 함께 보여 줌', () => {
+  const input = { game: '실버 팰리스', title: '일정표', body: '드롭스', publishedAt: '2026-12-23T00:00:00Z', serverOffset: '+08:00' }
+  assert.match(userText({ ...input, known: [{ type: 'broadcast', title: 'Twitch 드롭스' }] }), /제목: 일정표[\s\S]*- broadcast \| Twitch 드롭스\n[\s\S]*본문:\n드롭스$/)
+  assert.equal(userText({ ...input, known: [] }), userText(input))
+  assert.doesNotMatch(userText(input), /전에 뽑은/)
 })
