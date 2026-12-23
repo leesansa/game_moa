@@ -40,16 +40,18 @@ export async function saveEvent(prev: FormState, fd: FormData): Promise<FormStat
     return { n: prev.n + 1, ok: '일정을 추가했습니다.' }
   }
 
-  const { data: old } = await sb.from('events').select('title, version, collected_title').eq('id', values.id).maybeSingle()
+  const { data: old } = await sb.from('events').select('title, collected_title').eq('id', values.id).maybeSingle()
   if (!old) return fail('일정을 찾지 못했습니다.')
   const status = values.intent === 'published' || values.intent === 'rejected' ? { status: values.intent } : {}
-  const { error } = await sb
+  const { data: saved, error } = await sb
     .from('events')
-    .update({ ...parsed.value, ...status, collected_title: old.collected_title ?? old.title, version: old.version + 1, updated_at })
+    .update({ ...parsed.value, ...status, collected_title: old.collected_title ?? old.title, version: Number(values.version) + 1, updated_at })
     .eq('id', values.id)
+    .eq('version', Number(values.version)) // 화면을 연 뒤 다른 곳에서 바뀌었으면 덮어쓰지 않는다
     .select('id')
-    .single()
+    .maybeSingle()
   if (error) return fail(`저장하지 못했습니다: ${error.message}`)
+  if (!saved) return fail('그사이 다른 곳에서 바뀐 일정입니다. 새로고침해 바뀐 내용을 확인한 뒤 다시 저장하세요.')
   updateTag('events')
   return { n: prev.n + 1, ok: '저장했습니다.' }
 }

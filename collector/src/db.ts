@@ -113,9 +113,11 @@ export async function saveEvent(
     status: e.status,
     updated_at: new Date().toISOString(),
   }
-  // 읽은 뒤에 관리자가 고쳤으면 version이 달라져 아무것도 바꾸지 않는다
-  if (old) must(await db.from('events').update({ ...row, version: old.version + 1 }).eq('id', old.id).eq('version', old.version), 'events 수정')
-  else must(await db.from('events').insert(row), 'events 추가')
+  if (old) {
+    // 읽은 뒤에 관리자가 고쳤으면 version이 달라져 아무것도 바꾸지 않는다. 다시 시도하면 관리자 수정을 덮으므로 기록만 한다.
+    const updated = must(await db.from('events').update({ ...row, version: old.version + 1 }).eq('id', old.id).eq('version', old.version).select('id'), 'events 수정')!
+    if (!updated.length) console.warn(`  갱신된 행 없음 (그사이 바뀌었거나 지워짐): 일정 ${old.id} ${e.title}`)
+  } else must(await db.from('events').insert(row), 'events 추가')
 }
 
 export async function recentMaintenances(db: SupabaseClient, gameId: number) {
