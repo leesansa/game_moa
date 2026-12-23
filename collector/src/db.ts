@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import type { Extracted, Post, Source } from './types.ts'
+import type { EventType, Extracted, Post, Source } from './types.ts'
 
 // 쓰기는 service_role 키로만 한다 (RLS를 우회하는 키라 GitHub Secrets에만 둔다).
 export function connect(): SupabaseClient {
@@ -60,6 +60,12 @@ export async function seenPosts(db: SupabaseClient, sourceId: number) {
   return new Map(rows.map((r) => [r.external_id as string, r.content_hash as string]))
 }
 
+// 이 공지에서 전에 뽑은 일정. 공지를 다시 읽을 때 LLM이 같은 제목을 쓰게 한다 (관리자가 고친 일정은 수집 당시 제목).
+export async function knownEvents(db: SupabaseClient, rawPostId: number) {
+  const rows = must(await db.from('events').select('type, title, collected_title').eq('raw_post_id', rawPostId).order('id'), 'events 조회')!
+  return rows.map((r) => ({ type: r.type as EventType, title: (r.collected_title ?? r.title) as string }))
+}
+
 // 짧은 제목의 낱말이 모두 긴 제목에 들어 있는지 ("기원: 극야의 첫 여명"과 "극야의 첫 여명 캐릭터 기원"처럼 어순이 달라도 같다)
 export const sameTitle = (a: string, b: string) => {
   const [x, y] = [a, b].map((t): string[] => t.match(/[\p{L}\p{N}]+/gu) ?? []).sort((p, q) => p.join('').length - q.join('').length)
@@ -88,6 +94,10 @@ export async function saveEvent(
     // 날마다 다시 읽는 일정표(실버 팰리스)는 LLM이 같은 일정을 "붉은 장미 픽업", "붉은 장미 한정 픽업"처럼 달리 적을 수 있다.
     // 같은 공지에서 기간이 겹치고 제목이 비슷하면 같은 일정으로 본다.
     ?? typed.find((o) => o.raw_post_id === e.raw_post_id && at(o.start_at) <= at(e.end_at) && at(o.end_at) >= at(e.start_at) && sameTitle(o.title, e.title))
+    // LLM이 같은 일정의 종류를 달리 매길 때도 있다 (Twitch 드롭스: 방송 → 이벤트). 같은 공지에서 기간이 똑같고 제목이 비슷하면 같은 일정이다.
+    // 점검은 업데이트와 제목·기간이 비슷할 수 있어 뺀다.
+    ?? near.find((o) => o.raw_post_id === e.raw_post_id && o.type !== 'maintenance' && e.type !== 'maintenance'
+      && at(o.start_at) === at(e.start_at) && at(o.end_at) === at(e.end_at) && sameTitle(o.title, e.title))
   // 관리자가 손댄 일정은 덮어쓰지 않는다. 제목·종류·시각을 바꿨을 수 있어 수집 당시 제목으로도 찾는다.
   const edited = !old && near.some((o) => o.collected_title === e.title)
   if (edited || old?.collected_title || old?.status === 'rejected') return
@@ -97,7 +107,7 @@ export async function saveEvent(
     game_id: e.game_id,
     raw_post_id: e.raw_post_id,
     source_url: e.source_url,
-    type: e.type,
+    type: old?.type ?? e.type, // 종류가 바뀌어 온 일정은 처음 종류를 지킨다
     title: e.title,
     start_at: e.start_at,
     end_at: e.end_at,

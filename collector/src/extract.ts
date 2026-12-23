@@ -192,10 +192,14 @@ export const numberImages = (body: string) => {
   return body.replace(/\s*\[그림:\S+?\]/g, () => ` [그림 ${++n}]`).trim()
 }
 
-export type ExtractInput = { game: string; title: string; body: string; publishedAt: string; serverOffset: string }
+export type ExtractInput = { game: string; title: string; body: string; publishedAt: string; serverOffset: string; known?: { type: EventType; title: string }[] }
 
-const userText = (i: ExtractInput) =>
-  `게임: ${i.game}\n서버 시간대: UTC${i.serverOffset}\n게시일: ${i.publishedAt}\n제목: ${i.title}\n\n본문:\n${normalizeTimes(numberImages(i.body), i.serverOffset, i.publishedAt)}`
+// 전에 뽑은 제목을 보여 줘, 다시 읽은 공지의 같은 일정이 다른 이름으로 또 저장되지 않게 한다
+const knownText = (known: ExtractInput['known'] = []) =>
+  known.length ? `\n\n이 공지에서 전에 뽑은 일정 (종류 | 제목):\n${known.map((k) => `- ${k.type} | ${k.title}`).join('\n')}\n본문에 있는 일정이 이 목록의 일정과 같으면 type과 title을 목록 그대로 쓴다. 목록에 같은 일정이 둘 이상이면 먼저 나온 것 하나만 쓴다. 본문에 없는 일정은 목록에 있어도 뽑지 않고, 목록에 없는 일정은 새로 뽑는다.` : ''
+
+export const userText = (i: ExtractInput) =>
+  `게임: ${i.game}\n서버 시간대: UTC${i.serverOffset}\n게시일: ${i.publishedAt}\n제목: ${i.title}${knownText(i.known)}\n\n본문:\n${normalizeTimes(numberImages(i.body), i.serverOffset, i.publishedAt)}`
 
 let client: Anthropic | undefined
 
