@@ -46,11 +46,12 @@ async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source, 
   const parser = PARSERS[s.parser_key]
   if (!parser) throw new Error(`파서 없음: ${s.parser_key}`)
   const posts = (await parser.list(s.url)).filter((p) => Date.now() - Date.parse(p.published_at) < MAX_AGE)
+  const seen = conn ? await db.seenPosts(conn, s.id) : new Map<string, string>()
   let fresh = 0
   const bodies = { ok: 0, failed: 0 }
   for (const p of posts) {
     const hash = createHash('sha256').update(`${p.title}\n${p.version}`).digest('hex')
-    if (conn && (await db.seenPost(conn, s.id, p.external_id)) === hash) continue
+    if (seen.get(p.external_id) === hash) continue
     const schedule = isScheduleTitle(p.title)
     if (DRY && !schedule) continue
     let body = ''
@@ -67,19 +68,14 @@ async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source, 
       }
     }
     fresh++
-    const rawId = conn ? await db.saveRawPost(conn, s.id, p, body, hash) : 0
-    if (!schedule) {
-      if (conn) await db.setExtractStatus(conn, rawId, 'skipped')
-      continue
-    }
+    const rawId = conn ? await db.saveRawPost(conn, s.id, p, body, hash, schedule ? 'pending' : 'skipped') : 0
+    if (!schedule) continue
     try {
       const text = process.env.GEMINI_API_KEY && isImagePost(body) ? await readImages(body) : body
       if (DRY && text !== body) console.log(`  그림에서 읽음: ${p.title} (${text.length - body.length}자)`)
-      const extracted = await extract(s, p, text)
-      const { fallback } = extracted
-      let { items } = extracted
-      maints.unshift(...items.filter((e) => e.type === 'maintenance' && check(e, p.published_at).publish)) // 추측한 점검 시각은 다른 일정에 쓰지 않음
-      items = resolveAfterUpdate(items, maints, p.published_at)
+      const { items: raw, fallback } = await extract(s, p, text)
+      maints.unshift(...raw.filter((e) => e.type === 'maintenance' && check(e, p.published_at).publish)) // 추측한 점검 시각은 다른 일정에 쓰지 않음
+      const items = resolveAfterUpdate(raw, maints, p.published_at)
       const cover_url = items.length ? await usableImage(imagesOf(body)[0]) : null
       for (const e of items) {
         // DB 제약(end_at >= start_at)에 걸려 같은 공지의 나머지 일정까지 막지 않게, 날짜가 잘못된 일정만 버림

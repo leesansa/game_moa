@@ -28,7 +28,7 @@ export function LoginForm() {
   )
 }
 
-export function EventForm({ games, event }: { games: Game[]; event?: GameEvent & { status: string } }) {
+export function EventForm({ games, event }: { games: Game[]; event?: GameEvent & { status: string; version: number } }) {
   const [state, action, pending] = useActionState(saveEvent, start)
   const v = state.values ?? (event && {
     title: event.title,
@@ -42,6 +42,7 @@ export function EventForm({ games, event }: { games: Game[]; event?: GameEvent &
   return (
     <form key={state.n} action={action} className="grid gap-4 sm:grid-cols-2">
       {event && <input type="hidden" name="id" value={event.id} />}
+      {event && <input type="hidden" name="version" value={event.version} />}
       <label className={`${label} sm:col-span-2`}>제목<input name="title" required maxLength={100} defaultValue={v?.title} className={input} /></label>
       <label className={label}>게임
         <select name="game_id" required defaultValue={v?.game_id ?? ''} className={input}>
