@@ -5,14 +5,13 @@ import { EventForm } from '@/components/admin/forms'
 import { EmptyState, GameIcon, SourceLink, TypeBadge } from '@/components/ScheduleUI'
 import { requestTime } from '@/lib/date'
 import { kstInput } from '@/lib/admin-form'
-import { showable } from '@/lib/image-hosts'
 import { requireAdmin } from '@/lib/supabase'
 import type { Game, GameEvent } from '@/lib/types'
 
 const PAGE = 50
 const TABS = [['draft', '확인 필요'], ['published', '게시 중'], ['rejected', '숨김']] as const
 type Params = { [key: string]: string | string[] | undefined }
-type Row = GameEvent & { status: string; confidence: number; collected_title: string | null }
+type Row = GameEvent & { status: string; version: number; confidence: number; collected_title: string | null }
 
 export default function Page({ searchParams }: { searchParams: Promise<Params> }) {
   return (
@@ -45,7 +44,7 @@ async function Events({ searchParams }: { searchParams: Promise<Params> }) {
   const filtered = (s: string) => {
     let query = sb
       .from('events')
-      .select('id, game_id, type, title, start_at, end_at, source_url, image_url, status, confidence, collected_title', { count: 'exact' })
+      .select('id, game_id, type, title, start_at, end_at, source_url, image_url, status, version, confidence, collected_title', { count: 'exact' })
       .eq('status', s)
     if (gameId) query = query.eq('game_id', gameId)
     if (q) query = query.ilike('title', `%${q.replace(/[\\%_]/g, '\\$&')}%`)
@@ -85,7 +84,7 @@ async function Events({ searchParams }: { searchParams: Promise<Params> }) {
           </select>
           <input name="q" defaultValue={q} placeholder="제목 검색" aria-label="제목 검색" className="min-h-10 min-w-32 flex-1 rounded-lg border border-line bg-surface px-3" />
           <label className="inline-flex min-h-10 items-center gap-1.5 text-xs text-muted"><input type="checkbox" name="ended" value="1" defaultChecked={ended} className="accent-accent" />지난 일정 포함</label>
-          <label className="inline-flex min-h-10 items-center gap-1.5 text-xs text-muted"><input type="checkbox" name="noimg" value="1" defaultChecked={noimg} className="accent-accent" />이미지 없는 일정만</label>
+          <label className="inline-flex min-h-10 items-center gap-1.5 text-xs text-muted"><input type="checkbox" name="noimg" value="1" defaultChecked={noimg} className="accent-accent" />이미지 주소 없는 일정만</label>
           <button className="min-h-10 rounded-lg border border-line bg-surface px-4 font-semibold hover:border-accent">찾기</button>
         </form>
       </div>
@@ -105,7 +104,7 @@ async function Events({ searchParams }: { searchParams: Promise<Params> }) {
                       <span className="text-sm font-semibold [overflow-wrap:anywhere]">{e.title}</span>
                       <span className="text-xs tabular-nums text-muted">{kstInput(e.start_at).replace('T', ' ')} – {kstInput(e.end_at).replace('T', ' ')}</span>
                       {e.collected_title !== null ? <span className="text-[11px] text-accent">직접 수정함</span> : status === 'draft' && <span className="text-[11px] text-muted">신뢰도 {e.confidence.toFixed(2)}</span>}
-                      {!showable(e.image_url) && <span className="text-[11px] text-muted">이미지 없음</span>}
+                      {!e.image_url && <span className="text-[11px] text-muted">이미지 주소 없음</span>}
                     </span>
                   </summary>
                   <div className="space-y-3 border-t border-line bg-soft/50 p-4">

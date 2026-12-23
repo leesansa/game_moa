@@ -28,16 +28,18 @@ export function CalendarView({ from, days, today, now, games, events, sortLinks 
     const state = eventState(event, now)
     const length = p.end - p.start + 1
     const short = length < 8
+    const narrow = length < 14 // 글자와 아이콘을 나란히 둘 폭이 안 되는 배너
     const left = short && p.end > days * 0.6
     const period = kstDate(event.start_at) === kstDate(event.end_at) ? mdhm(event.start_at) : `${mdhm(event.start_at)} – ${mdhm(event.end_at)}`
+    const illustrated = showable(event.image_url)
     const content = <>
       <span aria-hidden="true" className={`absolute inset-0 overflow-hidden bg-[linear-gradient(120deg,var(--game),#1b1533)] ${p.continuesBefore ? 'rounded-l-sm' : 'rounded-l-xl'} ${p.continuesAfter ? 'rounded-r-sm' : 'rounded-r-xl'} ${state.urgent ? 'ring-2 ring-alert' : ''}`}>
-        {showable(event.image_url)
-          ? <Image src={event.image_url} alt="" fill sizes={`(max-width: 767px) 100vw, ${Math.max(160, length * 30)}px`} className="object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none" />
-          : <GameIcon game={game} className={`absolute! top-2 right-2 size-10 ${short ? 'md:inset-0 md:m-auto md:aspect-square md:h-auto md:max-w-4/5' : ''}`} />}
+        {illustrated
+          ? <Image src={event.image_url!} alt="" fill sizes={`(max-width: 767px) 100vw, ${Math.max(160, length * 30)}px`} className="object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none" />
+          : <GameIcon game={game} className={`absolute! top-2 right-2 size-10 ${short ? 'md:inset-0 md:m-auto md:aspect-square md:h-auto md:max-w-4/5' : narrow ? 'md:hidden' : ''}`} />}
         <span className={`absolute inset-0 bg-linear-to-t from-black/90 via-black/60 to-transparent ${short ? 'md:hidden' : ''}`} />
       </span>
-      <span className={`absolute inset-x-0 bottom-0 flex flex-col items-start gap-1.5 p-3 text-white ${short ? `md:inset-y-0 md:w-64 md:justify-center md:gap-1 md:p-0 md:text-ink ${left ? 'md:right-full md:left-auto md:mr-3 md:items-end md:text-right' : 'md:right-auto md:left-full md:ml-3'}` : ''}`}>
+      <span className={`absolute inset-x-0 bottom-0 flex flex-col items-start gap-1.5 p-3 text-white ${illustrated ? '' : narrow ? 'max-md:pr-14' : 'pr-14'} ${short ? `md:inset-y-0 md:w-64 md:justify-center md:gap-1 md:p-0 md:text-ink ${left ? 'md:right-full md:left-auto md:mr-3 md:items-end md:text-right' : 'md:right-auto md:left-full md:ml-3'}` : ''}`}>
         <span className="flex flex-wrap items-center gap-1.5 text-xs leading-none font-semibold">
           <span className={`rounded-full px-2 py-1 ${state.urgent ? 'bg-alert text-paper' : state.kind === 'ongoing' ? 'bg-accent text-paper' : `border border-white/60 ${short ? 'md:border-line' : ''}`}`}>{state.label}</span>
           <span className="tabular-nums">{period}</span>
