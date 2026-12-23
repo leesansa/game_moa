@@ -12,7 +12,7 @@ const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일']
 const COLS = 'md:grid md:grid-cols-[7.5rem_minmax(0,1fr)]'
 const TRACK = 'grid-cols-[repeat(var(--days),minmax(0,1fr))]'
 
-// 일정마다 공지 일러스트를 깐 기간 배너. 짧은 일정은 배너 옆에 글자를 둔다.
+// 일정마다 공지 일러스트를 깐 기간 배너. 일러스트가 없으면 게임 색 위에 게임 아이콘을 둔다. 짧은 일정은 배너 옆에 글자를 둔다.
 // 768px보다 좁으면 날짜 칸 없이 배너를 전체 폭 목록으로 보여 준다.
 export function CalendarView({ from, days, today, now, games, events, sortLinks }: Props) {
   const dates = Array.from({ length: days }, (_, i) => addDays(from, i))
@@ -22,7 +22,7 @@ export function CalendarView({ from, days, today, now, games, events, sortLinks 
   const lanes = games.map(game => ({ game, items: events.filter(e => e.game_id === game.id && placement(e, from, days)) })).filter(lane => lane.items.length)
   if (!lanes.length) return <EmptyState>선택한 조건에 맞는 일정이 없습니다.<br />기간이나 게임·종류 필터를 바꿔 보세요.</EmptyState>
 
-  const banner = (event: GameEvent, color: string) => {
+  const banner = (event: GameEvent, game: Game) => {
     const p = placement(event, from, days)
     if (!p) return null
     const state = eventState(event, now)
@@ -32,7 +32,9 @@ export function CalendarView({ from, days, today, now, games, events, sortLinks 
     const period = kstDate(event.start_at) === kstDate(event.end_at) ? mdhm(event.start_at) : `${mdhm(event.start_at)} – ${mdhm(event.end_at)}`
     const content = <>
       <span aria-hidden="true" className={`absolute inset-0 overflow-hidden bg-[linear-gradient(120deg,var(--game),#1b1533)] ${p.continuesBefore ? 'rounded-l-sm' : 'rounded-l-xl'} ${p.continuesAfter ? 'rounded-r-sm' : 'rounded-r-xl'} ${state.urgent ? 'ring-2 ring-alert' : ''}`}>
-        {showable(event.image_url) && <Image src={event.image_url} alt="" fill sizes={`(max-width: 767px) 100vw, ${Math.max(160, length * 30)}px`} className="object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none" />}
+        {showable(event.image_url)
+          ? <Image src={event.image_url} alt="" fill sizes={`(max-width: 767px) 100vw, ${Math.max(160, length * 30)}px`} className="object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none" />
+          : <GameIcon game={game} className={`absolute! top-2 right-2 size-10 ${short ? 'md:inset-0 md:m-auto md:aspect-square md:h-auto md:max-w-4/5' : ''}`} />}
         <span className={`absolute inset-0 bg-linear-to-t from-black/90 via-black/60 to-transparent ${short ? 'md:hidden' : ''}`} />
       </span>
       <span className={`absolute inset-x-0 bottom-0 flex flex-col items-start gap-1.5 p-3 text-white ${short ? `md:inset-y-0 md:w-64 md:justify-center md:gap-1 md:p-0 md:text-ink ${left ? 'md:right-full md:left-auto md:mr-3 md:items-end md:text-right' : 'md:right-auto md:left-full md:ml-3'}` : ''}`}>
@@ -45,7 +47,7 @@ export function CalendarView({ from, days, today, now, games, events, sortLinks 
       </span>
     </>
     const box = `group relative block h-28 rounded-xl md:col-start-[var(--start)] md:col-end-[var(--end)] ${short ? 'md:h-16' : ''} ${state.kind === 'ended' ? 'opacity-70 grayscale-[.7]' : ''}`
-    const style = { '--start': p.start + 1, '--end': p.end + 2, '--game': color } as CSSProperties
+    const style = { '--start': p.start + 1, '--end': p.end + 2, '--game': game.color } as CSSProperties
     return (
       <li key={event.id} className={`md:grid ${TRACK}`}>
         {event.source_url
@@ -92,13 +94,13 @@ export function CalendarView({ from, days, today, now, games, events, sortLinks 
                   </div>
                 </div>
                 <div className="min-w-0 p-3 md:px-0">
-                  <ul className="space-y-2">{visible.map(e => banner(e, game.color))}</ul>
+                  <ul className="space-y-2">{visible.map(e => banner(e, game))}</ul>
                   {!!hidden.length && <details className="group/more mt-2">
                     <summary className="mx-auto flex min-h-10 w-fit cursor-pointer list-none items-center rounded-full border border-line bg-surface px-4 text-sm font-semibold text-accent hover:border-accent [&::-webkit-details-marker]:hidden">
                       <span className="group-open/more:hidden">일정 {hidden.length}개 더 보기</span><span className="hidden group-open/more:inline">접기</span>
                       <span className="sr-only"> · {game.name}</span>
                     </summary>
-                    <ul className="mt-2 space-y-2">{hidden.map(e => banner(e, game.color))}</ul>
+                    <ul className="mt-2 space-y-2">{hidden.map(e => banner(e, game))}</ul>
                   </details>}
                 </div>
               </section>
