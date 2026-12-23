@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import * as db from './db.ts'
-import { extractByClaude, extractByGemini, extractByRules, imagesOf, isImagePost, isScheduleTitle, offsetOf, readImages } from './extract.ts'
+import { extractByClaude, extractByGemini, extractByRules, imagesOf, isImagePost, isScheduleTitle, offsetOf, readImages, type ExtractInput } from './extract.ts'
 import { usableImage } from './image.ts'
 import { listPosts, postBody } from './hoyolab.ts'
 import { daumCafe, endfield, nexon, nikke, silverpalacelab, steam, stove, wuwa } from './sites.ts'
@@ -23,12 +23,12 @@ const PAUSE = 1500 // 요청 사이 간격(ms)
 const LLM_PAUSE = LLM?.name === 'Gemini' ? 6000 : 0
 
 // fallback: LLM이 실패해 규칙으로 대신 뽑았는지. 그런 글은 다음 수집 때 LLM으로 다시 뽑는다.
-async function extract(s: Source, p: Post, body: string): Promise<{ items: Extracted[]; fallback: boolean }> {
+async function extract(s: Source, p: Post, body: string, known: ExtractInput['known']): Promise<{ items: Extracted[]; fallback: boolean }> {
   const serverOffset = offsetOf(s.timezone, new Date(p.published_at))
   if (!LLM) return { items: extractByRules(p.title, body, serverOffset, p.published_at), fallback: false }
   try {
     await sleep(LLM_PAUSE)
-    return { items: await LLM.run({ game: s.game_name, title: p.title, body, publishedAt: p.published_at, serverOffset }), fallback: false }
+    return { items: await LLM.run({ game: s.game_name, title: p.title, body, publishedAt: p.published_at, serverOffset, known }), fallback: false }
   } catch (err) {
     // 무료 한도 초과(429) 등으로 실패하면 이 글은 규칙으로 뽑는다 (결과는 신뢰도가 낮아 draft로 숨겨짐)
     console.warn(`  ${LLM.name} 추출 실패, 규칙으로 대체: ${p.title}: ${(err as Error).message.slice(0, 200)}`)
@@ -73,7 +73,7 @@ async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source, 
     try {
       const text = process.env.GEMINI_API_KEY && isImagePost(body) ? await readImages(body) : body
       if (DRY && text !== body) console.log(`  그림에서 읽음: ${p.title} (${text.length - body.length}자)`)
-      const { items: raw, fallback } = await extract(s, p, text)
+      const { items: raw, fallback } = await extract(s, p, text, conn ? await db.knownEvents(conn, rawId) : [])
       maints.unshift(...raw.filter((e) => e.type === 'maintenance' && check(e, p.published_at).publish)) // 추측한 점검 시각은 다른 일정에 쓰지 않음
       const items = resolveAfterUpdate(raw, maints, p.published_at)
       const cover_url = items.length ? await usableImage(imagesOf(body)[0]) : null

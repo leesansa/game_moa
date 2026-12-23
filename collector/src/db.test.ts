@@ -43,7 +43,10 @@ test('저장된 일정과 같은 일정인지 한 번의 조회로 판단함', a
   }
   const later = { end_at: '2026-12-31T00:00:00+00:00' }
   assert.equal(await run({}), 'GET PATCH') // 제목이 같음
-  assert.equal(await run({ type: 'event' }), 'GET POST') // 종류가 다름
+  assert.equal(await run({ ...later, type: 'event' }), 'GET POST') // 종류와 기간이 다름
+  assert.equal(await run({ type: 'broadcast', title: 'Ver.1.0 공식 Twitch 드롭스' }, { type: 'event', title: 'Twitch 드롭스' }), 'GET PATCH') // 같은 공지·기간인데 종류만 달리 뽑힘
+  assert.equal(await run({ type: 'broadcast', title: 'Ver.1.0 공식 Twitch 드롭스', raw_post_id: 2 }, { type: 'event', title: 'Twitch 드롭스' }), 'GET POST') // 다른 공지면 종류까지 같아야 함
+  assert.equal(await run({ type: 'maintenance', title: '1.1 버전 업데이트 점검' }, { type: 'update', title: '1.1 버전 업데이트' }), 'GET POST') // 점검과 업데이트는 따로
   assert.equal(await run({ title: '푸른 장미 픽업' }), 'GET POST') // 기간이 같아도 다른 픽업
   assert.equal(await run({ ...later, title: '붉은 장미 한정 픽업' }), 'GET PATCH') // 같은 공지, 비슷한 제목, 겹치는 기간
   assert.equal(await run({ title: '붉은 장미 한정 픽업', start_at: '2026-11-01T00:00:00+00:00', end_at: '2026-11-08T00:00:00+00:00' }), 'GET POST') // 같은 공지라도 지난 회차
