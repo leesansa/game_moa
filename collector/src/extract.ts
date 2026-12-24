@@ -146,7 +146,9 @@ export const clean = (items: (Extracted & { image?: number | null })[], i: Pick<
   // 가벼운 모델은 가끔 제목의 글자를 깨뜨린다. 낱말의 절반 이상이 공지에 있어야 믿는다.
   // 영어 공지(Steam)는 제목을 한국어로 옮기므로 이 검사를 하지 않는다.
   const source = (i.title + i.body).replace(/\s/g, '')
-  const korean = /[가-힣]/.test(i.title + i.body.replace(IMAGE, '')) // [그림:주소] 표시의 한글은 공지 글이 아니다
+  // [그림:주소] 표시의 한글은 공지 글이 아니고, 소녀전선2는 영어 공지의 인형 이름만 한글로 바꿔 두므로 한글이 얼마나 되는지로 가른다.
+  const letters = (i.title + i.body.replace(IMAGE, '')).match(/[A-Za-z가-힣]/g) ?? []
+  const korean = letters.filter((c) => c >= '가').length > letters.length * 0.3
   const readable = (t: string) => {
     if (!korean) return true
     const words = t.match(/[\p{L}\p{N}]+/gu) ?? []

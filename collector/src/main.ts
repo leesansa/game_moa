@@ -122,6 +122,7 @@ async function main() {
       ['명일방주: 엔드필드', 'endfield', ['https://endfield.gryphline.com/ko-kr/news']],
       ['아주르 프로밀리아', 'nexon', [forum('azurpromilia', 6808)]],
       ['림버스 컴퍼니', 'steam', ['https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=1973530&count=15&feeds=steam_community_announcements']],
+      ['소녀전선2: 망명', 'steam', ['https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=3308670&count=15&feeds=steam_community_announcements']],
       ['실버 팰리스', 'silverpalacelab', ['https://silverpalacelab.com/md/ko/events.md']],
     ]
     const only = process.argv.slice(2).find((a) => !a.startsWith('--'))
