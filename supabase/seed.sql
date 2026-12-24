@@ -19,7 +19,8 @@ insert into games (slug, name, publisher, color, sort) values
   ('nte',         '이환',               'Hotta Studio',   '#a855f7', 14),
   ('azurpromilia', '아주르 프로밀리아', '넥슨',           '#06b6d4', 15),
   ('reverse1999', '리버스: 1999',       'HaoPlay',        '#a16207', 16),
-  ('stellasora',  '스텔라 소라',        'Yostar',         '#84cc16', 17)
+  ('stellasora',  '스텔라 소라',        'Yostar',         '#84cc16', 17),
+  ('gf2',         '소녀전선2: 망명',    'HaoPlay',        '#be185d', 18)
 on conflict (slug) do nothing;
 
 -- 공식 앱 아이콘 (Google Play)
@@ -40,7 +41,8 @@ update games g set icon_url = 'https://play-lh.googleusercontent.com/' || v.path
   ('nte', 'TGl3DdDbi4hty6ooOhEvv_2s5tkpGLbL6derP8y5hK-_Bw--Ve375b08ba9HHQ9ueRpoQ9oye1T_T24BJriLUmw'),
   ('azurpromilia', '3RQcMLdaNzl3OpgQPr3cnwwbFeVyZq_iE3bmh7cs9f9YUZnl07MtWxCcKAsfRhrt47DFFAl1IQvyp2CRYIyN1cY'),
   ('reverse1999', 'EVu4ax1GxxSB2Adpbj9Lhu2D2Mnhwkt1hFlCHh0drUzaK-ChepMedhKEGxkokM9V3TmJXPnEGYLGzkzKgb_n'),
-  ('stellasora', 'Z2nWaWU-7Crm6a8aWpBTy3bn9_ZDPacFjstvaOR0Wnll1LNhOt3Vs2oHlpxjth4Cio-b_IUZwTaNoOQPYjxnZA')
+  ('stellasora', 'Z2nWaWU-7Crm6a8aWpBTy3bn9_ZDPacFjstvaOR0Wnll1LNhOt3Vs2oHlpxjth4Cio-b_IUZwTaNoOQPYjxnZA'),
+  ('gf2', 'N0Cq4MZ9VszB5TH_Wq229R62IuSVn1LfWwB3uhdjb0J_fsRn2hfHWc8XOEH7kAUs7Hg4SB2HLl_LEOj17YkwNQ')
 ) as v(slug, path) where g.slug = v.slug and g.icon_url is null;
 
 -- 오늘 기준 상대 날짜라 언제 실행해도 달력에 보인다.
@@ -88,7 +90,8 @@ from (values
   (8, 'endfield',    'endfield',  'https://endfield.gryphline.com/ko-kr/news'),
   (9, 'azurpromilia', 'nexon',    'https://forum.nexon.com/api/v1/board/6808/threads?alias=azurpromilia&pageNo=1&paginationType=PAGING&pageSize=15&blockSize=5'),
   (10, 'limbus',      'steam',    'https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=1973530&count=15&feeds=steam_community_announcements'),
-  (11, 'silverpalace', 'silverpalacelab', 'https://silverpalacelab.com/md/ko/events.md')
+  (11, 'silverpalace', 'silverpalacelab', 'https://silverpalacelab.com/md/ko/events.md'),
+  (12, 'gf2',         'steam',    'https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=3308670&count=15&feeds=steam_community_announcements')
 ) as v(ord, slug, parser_key, url)
 join games g on g.slug = v.slug
 order by v.ord

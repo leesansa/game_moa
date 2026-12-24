@@ -5,7 +5,7 @@ import { clean, cleanTitle, fromEnglish, imagesOf, extractByRules, isImagePost, 
 import { check, resolveAfterUpdate } from './validate.ts'
 import { htmlToText, withCover } from './hoyolab.ts'
 import { fitsBanner, imageSize } from './image.ts'
-import { cafeDate, parseCafeBody, parseCafeList, parseEndfieldBody, parseEndfieldList, parseLabPage, steamText } from './sites.ts'
+import { cafeDate, gf2Text, parseCafeBody, parseCafeList, parseEndfieldBody, parseEndfieldList, parseLabPage, steamText } from './sites.ts'
 import type { Extracted } from './types.ts'
 
 const PUB = '2026-12-10T03:00:00Z'
@@ -237,6 +237,20 @@ test('Steam 본문 BBCode를 글과 그림 표시로 바꾼다', () => {
   const text = steamText('[p][b]Maintenance[/b][/p][img]{STEAM_CLAN_IMAGE}/43587230/abc.png[/img][p]Target Extraction [Hongyuan] [url=https://x.y]link[/url][/p]')
   assert.equal(text, 'Maintenance\n[그림:https://clan.akamai.steamstatic.com/images/43587230/abc.png]\nTarget Extraction [Hongyuan] link')
   assert.deepEqual(imagesOf(text), ['https://clan.akamai.steamstatic.com/images/43587230/abc.png'])
+})
+
+test('소녀전선2 Steam 공지: GMT+0으로 적힌 시각을 한국 시간으로 읽고 인형 이름을 한국어로 바꾼다', () => {
+  const body = gf2Text('We will bring you an overview of the updates on 12/10.\n■Targeted Procurement Event | Asteria\nThe drop rate for the Elite Doll [Asteria] is increased in the Targeted Procurement!\n▸Duration: \n2026/12/10 9:00 ~ 2026/12/30 18:59 (GMT+0)')
+  assert.match(body, /■지정 발주 \| 아스테리아\n/)
+  const title = "GIRLS' FRONTLINE 2: EXILIUM｜Update Overview 12/10"
+  assert.equal(isScheduleTitle(title), true)
+  const at = { start_at: '2026-12-10T09:00:00+09:00', end_at: '2026-12-30T18:59:00+09:00' }
+  const [r] = extractByRules(title, body, '+09:00', PUB)
+  assert.deepEqual({ start_at: r.start_at, end_at: r.end_at }, at)
+  // 이름만 한글인 영어 공지라, 모델이 한국어로 옮긴 제목도 자동 게시할 수 있어야 한다
+  const [e] = clean([{ ...base, type: 'event', title: '즐거운 축제 로그인', ...at, confidence: 0.95 }], { title, body, serverOffset: '+09:00', publishedAt: PUB })
+  assert.equal(e.confidence, 0.95)
+  assert.equal(gf2Text('Alvaro, Lindy'), 'Alvaro, Lindy')
 })
 
 test('실버 팰리스 연구소 일정표 페이지를 공지 한 건으로 읽는다', () => {
