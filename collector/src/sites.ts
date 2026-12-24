@@ -144,7 +144,7 @@ const fromList = (bodies: Map<string, string>, id: string) => {
   return body
 }
 
-// 림버스 컴퍼니: Steam 공식 뉴스 API (키 없이 쓰는 공개 API). 공지는 영어이고 본문이 거의 그림이라 readImages로 글자를 읽는다.
+// 림버스 컴퍼니·소녀전선2: Steam 공식 뉴스 API (키 없이 쓰는 공개 API). 공지는 영어다. 림버스는 본문이 거의 그림이라 readImages로 글자를 읽는다.
 // 본문은 BBCode이고 그림 주소는 {STEAM_CLAN_IMAGE}로 줄여 적는다.
 export const steamText = (bbcode: string) =>
   bbcode
@@ -154,12 +154,26 @@ export const steamText = (bbcode: string) =>
     .replace(/[ \t]+/g, ' ')
     .replace(/\n\s*\n+/g, '\n')
     .trim()
+// 소녀전선2: 하오플레이(한국·일본 등) 판의 공지. 시각에 (GMT+0)이라고 적지만 숫자는 한국 서버 시각과 같다 (한국 공식 X의 5·10·11월 일정과 대조함).
+// 영어로만 적힌 인형 이름은 한국 서버 표기로 바꾼다. 새 인형은 여기에 더한다 (없으면 영어 이름 그대로 나온다).
+const GF2 = '3308670'
+const GF2_KO: Record<string, string> = {
+  'Targeted Procurement Event': '지정 발주', 'Targeted Procurement': '지정 발주', 'Custom Procurement': '선택 발주',
+  Alva: '앨바', Asteria: '아스테리아', Basti: '바스티', Belka: '비욜카', Centaureissi: '센타우레이시', Cheyanne: '샤이엔', Dushevnaya: '드셰브니',
+  Faelynn: '페일린', Florence: '플로렌스', Helen: '헬렌', Koleda: '콜레다', Lainie: '레이니', Leva: '리바', Lewis: '루이스', Lind: '린드', Liushih: '류시',
+  Loreley: '로렐라이', Mityl: '미틸', Nikketa: '니키타', Phaetusa: '파에투사', Robella: '로벨라', Sakura: '사쿠라', Sextans: '섹스턴스', Soppo: '소프',
+  Springfield: '스프링필드', Ullrid: '울리드', Voymastina: '보이마스티나', Welrod: '웰로드', Yoohee: '유희',
+}
+const GF2_WORDS = new RegExp(`\\b(?:${Object.keys(GF2_KO).join('|')})\\b`, 'g')
+export const gf2Text = (text: string) => text.replace(/\(GMT\+0\)/g, '(KST)').replace(GF2_WORDS, (w) => GF2_KO[w])
+
 const steamBodies = new Map<string, string>()
 export const steam: Parser = {
   list: async (url) => {
     const appid = new URL(url).searchParams.get('appid')
     return (await getJson(url)).appnews.newsitems.map((n: { gid: string; title: string; date: number; contents: string }) => {
-      steamBodies.set(n.gid, steamText(n.contents))
+      const text = steamText(n.contents)
+      steamBodies.set(n.gid, appid === GF2 ? gf2Text(text) : text)
       return post({ external_id: n.gid, title: n.title, url: `https://store.steampowered.com/news/app/${appid}/view/${n.gid}`, published_at: iso(n.date * 1000) })
     })
   },
