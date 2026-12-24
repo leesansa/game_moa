@@ -124,7 +124,7 @@ const SYSTEM = `너는 한국어 게임 공지에서 게임 안 일정을 뽑아
 규칙:
 - 시작과 종료가 있는 게임 안 일정만 뽑는다: 버전 업데이트(update), 픽업·워프·기원(banner), 게임 내 이벤트(event), 점검(maintenance), 공식 방송(broadcast), 쿠폰 사용 기간(coupon).
 - 공지 하나에 일정이 여러 개면 모두 뽑는다. 같은 기간의 캐릭터 픽업과 무기 픽업처럼 짝지어진 것은 각각 따로 뽑는다.
-- title은 한국어 30자 이내로, 사이트 달력에 그대로 보일 이름이다. 예: "에이언즈★아하 캐릭터 이벤트 워프". 공지가 영어면 제목을 한국어로 옮기되 고유 이름은 공지 표기를 따른다.
+- title은 한국어 30자 이내로, 사이트 달력에 그대로 보일 이름이다. 예: "에이언즈★아하 캐릭터 이벤트 워프". 공지가 영어나 일본어면 제목을 한국어로 옮기되 고유 이름은 공지 표기를 따른다.
 - start_at, end_at은 시간대 오프셋을 붙인 ISO 8601이다 (예: 2026-12-22T15:00:00+08:00). 본문의 시각은 이미 이 형식으로 바꿔 두었으니 오프셋까지 그대로 옮긴다.
 - 시작이 "업데이트 후", "점검 후"처럼 정확한 시각이 없으면 그 업데이트 날짜의 00:00(서버 시간)을 넣고 start_after_update를 true로 한다. 업데이트 날짜가 본문에 없으면 추측하지 말고 게시일의 00:00을 넣는다.
 - 앞으로 있을 업데이트(update)나 공식 방송(broadcast)이 시각 없이 날짜만 공지됐으면 그날 00:00을 start_at, 그날 23:59를 end_at으로 넣고 start_after_update는 false로 한다. 일정이 바뀌었다는 공지면 바뀐 날짜만 뽑는다. 다른 일정의 기간에 "2026/12/23 4.8 버전 업데이트 후"처럼 앞으로 있을 버전 업데이트 날짜가 적혀 있으면 "4.8 버전 업데이트"도 그날 하루짜리 update로 함께 뽑는다.
@@ -144,10 +144,10 @@ const REWARD = /(보상|우편).*(지급|수령|보관|기간)/
 // 점검 종료는 "예상 소요 시간 5시간"으로 계산한 값이라 시작만 확인한다.
 export const clean = (items: (Extracted & { image?: number | null })[], i: Pick<ExtractInput, 'title' | 'body' | 'serverOffset' | 'publishedAt'>): Extracted[] => {
   // 가벼운 모델은 가끔 제목의 글자를 깨뜨린다. 낱말의 절반 이상이 공지에 있어야 믿는다.
-  // 영어 공지(Steam)는 제목을 한국어로 옮기므로 이 검사를 하지 않는다.
+  // 외국어 공지(Steam 영어, 벽람항로 일본어)는 제목을 한국어로 옮기므로 이 검사를 하지 않는다.
   const source = (i.title + i.body).replace(/\s/g, '')
   // [그림:주소] 표시의 한글은 공지 글이 아니고, 소녀전선2는 영어 공지의 인형 이름만 한글로 바꿔 두므로 한글이 얼마나 되는지로 가른다.
-  const letters = (i.title + i.body.replace(IMAGE, '')).match(/[A-Za-z가-힣]/g) ?? []
+  const letters = (i.title + i.body.replace(IMAGE, '')).match(/[A-Za-z가-힣ぁ-ヿ一-鿿]/g) ?? []
   const korean = letters.filter((c) => c >= '가').length > letters.length * 0.3
   const readable = (t: string) => {
     if (!korean) return true
@@ -194,11 +194,14 @@ export const numberImages = (body: string) => {
   return body.replace(/\s*\[그림:\S+?\]/g, () => ` [그림 ${++n}]`).trim()
 }
 
+// 짐작한 일정은 제목 끝에 (예상)을 붙인다. 두 번 붙지 않게 떼고 붙인다.
+export const bareTitle = (t: string) => t.replace(/\s*\(예상\)\s*$/, '')
+
 export type ExtractInput = { game: string; title: string; body: string; publishedAt: string; serverOffset: string; known?: { type: EventType; title: string }[] }
 
 // 전에 뽑은 제목을 보여 줘, 다시 읽은 공지의 같은 일정이 다른 이름으로 또 저장되지 않게 한다
 const knownText = (known: ExtractInput['known'] = []) =>
-  known.length ? `\n\n이 공지에서 전에 뽑은 일정 (종류 | 제목):\n${known.map((k) => `- ${k.type} | ${k.title}`).join('\n')}\n본문에 있는 일정이 이 목록의 일정과 같으면 type과 title을 목록 그대로 쓴다. 목록에 같은 일정이 둘 이상이면 먼저 나온 것 하나만 쓴다. 본문에 없는 일정은 목록에 있어도 뽑지 않고, 목록에 없는 일정은 새로 뽑는다.` : ''
+  known.length ? `\n\n이 공지에서 전에 뽑은 일정 (종류 | 제목):\n${known.map((k) => `- ${k.type} | ${bareTitle(k.title)}`).join('\n')}\n본문에 있는 일정이 이 목록의 일정과 같으면 type과 title을 목록 그대로 쓴다. 목록에 같은 일정이 둘 이상이면 먼저 나온 것 하나만 쓴다. 본문에 없는 일정은 목록에 있어도 뽑지 않고, 목록에 없는 일정은 새로 뽑는다.` : ''
 
 export const userText = (i: ExtractInput) =>
   `게임: ${i.game}\n서버 시간대: UTC${i.serverOffset}\n게시일: ${i.publishedAt}\n제목: ${i.title}${knownText(i.known)}\n\n본문:\n${normalizeTimes(numberImages(i.body), i.serverOffset, i.publishedAt)}`
