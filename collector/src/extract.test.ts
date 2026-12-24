@@ -251,6 +251,7 @@ test('소녀전선2 Steam 공지: GMT+0으로 적힌 시각을 한국 시간으�
   const [e] = clean([{ ...base, type: 'event', title: '즐거운 축제 로그인', ...at, confidence: 0.95 }], { title, body, serverOffset: '+09:00', publishedAt: PUB })
   assert.equal(e.confidence, 0.95)
   assert.equal(gf2Text('Alvaro, Lindy'), 'Alvaro, Lindy')
+  assert.equal(gf2Text("■Military Upgrade | Contrition's Compass\n■[Shining♥ Manager For A Day!]\n■Elite Weapon \"Toysmith\""), '■Military Upgrade | 참회의 나침반\n■[샤이닝 ♥ 일일 점장!]\n■Elite Weapon "장난감 장인"')
 })
 
 test('실버 팰리스 연구소 일정표 페이지를 공지 한 건으로 읽는다', () => {
