@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import * as db from './db.ts'
-import { bareTitle, extractByClaude, extractByGemini, extractByRules, imagesOf, isImagePost, isScheduleTitle, offsetOf, readImages, type ExtractInput } from './extract.ts'
+import { extractByClaude, extractByGemini, extractByRules, imagesOf, isImagePost, isScheduleTitle, offsetOf, readImages, type ExtractInput } from './extract.ts'
 import { usableImage } from './image.ts'
 import { listPosts, postBody } from './hoyolab.ts'
 import { azurlane, daumCafe, endfield, nexon, nikke, silverpalacelab, steam, stove, wuwa } from './sites.ts'
@@ -76,7 +76,7 @@ async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source, 
       if (DRY && text !== body) console.log(`  그림에서 읽음: ${p.title} (${text.length - body.length}자)`)
       const { items: raw, fallback } = await extract(s, p, text, conn ? await db.knownEvents(conn, rawId) : [])
       maints.unshift(...raw.filter((e) => e.type === 'maintenance' && check(e, p.published_at).publish)) // 추측한 점검 시각은 다른 일정에 쓰지 않음
-      const items = resolveAfterUpdate(raw, maints, p.published_at).map((e) => (parser.estimated ? { ...e, title: `${bareTitle(e.title)} (예상)` } : e))
+      const items = resolveAfterUpdate(raw, maints, p.published_at)
       const cover_url = items.length ? await usableImage(imagesOf(body)[0]) : null
       for (const e of items) {
         // DB 제약(end_at >= start_at)에 걸려 같은 공지의 나머지 일정까지 막지 않게, 날짜가 잘못된 일정만 버림

@@ -263,7 +263,6 @@ export const azurlaneText = (html: string, publishedAt: string, now = Date.now()
 const azlBodies = new Map<string, string>()
 const azlDates = new Map<string, string>()
 export const azurlane: Parser = {
-  estimated: true,
   list: async (url) =>
     (await getJson(url)).data.rows
       .filter((a: { title: string }) => a.title.startsWith('メンテナンスのお知らせ'))
