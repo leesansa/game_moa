@@ -155,14 +155,28 @@ export const steamText = (bbcode: string) =>
     .replace(/\n\s*\n+/g, '\n')
     .trim()
 // 소녀전선2: 하오플레이(한국·일본 등) 판의 공지. 시각에 (GMT+0)이라고 적지만 숫자는 한국 서버 시각과 같다 (한국 공식 X의 5·10·11월 일정과 대조함).
-// 영어로만 적힌 인형 이름은 한국 서버 표기로 바꾼다. 새 인형은 여기에 더한다 (없으면 영어 이름 그대로 나온다).
+// 영어로만 적힌 인형·무기·이벤트 이름은 한국 서버 표기로 바꾼다. 새 이름은 여기에 더한다 (없으면 영어 그대로거나 LLM이 임의로 옮긴다).
 const GF2 = '3308670'
 const GF2_KO: Record<string, string> = {
   'Targeted Procurement Event': '지정 발주', 'Targeted Procurement': '지정 발주', 'Custom Procurement': '선택 발주',
   Alva: '앨바', Asteria: '아스테리아', Basti: '바스티', Belka: '비욜카', Centaureissi: '센타우레이시', Cheyanne: '샤이엔', Dushevnaya: '드셰브니',
-  Faelynn: '페일린', Florence: '플로렌스', Helen: '헬렌', Koleda: '콜레다', Lainie: '레이니', Leva: '리바', Lewis: '루이스', Lind: '린드', Liushih: '류시',
-  Loreley: '로렐라이', Mityl: '미틸', Nikketa: '니키타', Phaetusa: '파에투사', Robella: '로벨라', Sakura: '사쿠라', Sextans: '섹스턴스', Soppo: '소프',
+  Faelynn: '페일린', Florence: '플로렌스', Helen: '헬렌', Klukai: '클루카이', Koleda: '콜레다', Lainie: '레이니', Leva: '리바', Lewis: '루이스', Lind: '린드', Liushih: '류시',
+  Loreley: '로렐라이', Mityl: '미틸', Nikketa: '니키타', Peri: '페리', Phaetusa: '파에투사', Robella: '로벨라', Sakura: '사쿠라', Sextans: '섹스턴스', Soppo: '소프',
   Springfield: '스프링필드', Ullrid: '울리드', Voymastina: '보이마스티나', Welrod: '웰로드', Yoohee: '유희',
+  // 무기
+  Chernobog: '체르노보그', 'Crimson Covenant': '심홍의 계약', 'Guardian Silverwing': '꿈지기의 날개', Radiance: '신앙의 빛줄기', Schlitzohr: '교활한 여우',
+  Capitoline: '카피톨린', 'Cause and Effect': '인과율', "Contrition's Compass": '참회의 나침반', 'Dona Eis Requiem': '처형 예찬', 'Dulcet Defender': '수호의 자장가',
+  'Eulogistic Verse': '찬송의 시', 'Nighttide Nocturne': '밀려드는 야상곡', 'Nightwalker Cardamom': '나이트 카다멈', Perihelion: '써니 이매진', Rectrix: '유우백영',
+  Skylla: '스킬라', 'Sky-Shattering Howl': '쇄천의 하울링', 'Sparkling Centerstage': '블레이징 스파크', 'Squirrel Nova': '스쿼럴 노바', 'Thorn Criterion': '가시의 법칙',
+  Toysmith: '장난감 장인', Transience: '절영', 'Twilight Rose': '노을 장미',
+  // 버전마다 되풀이되는 콘텐츠 (12/10·11/19 한국어 공지에서 확인)
+  'Voyage Logs': '원정 일지', 'Simulation Exercise': '모의 연습', 'Liminal Iteration': '반복 회랑', 'Intelligence Supplies': '메이링의 정보 보급',
+  'Supply Mission - Fission': '분열·보급 작전', 'Neural Survey - Fission': '분열·마인드 측량', 'Fragrance Gift': '향긋한 선물', 'Through the Wishwoven Gate': '기원의 문',
+  'Frontier Conquest': '개척 원정', 'Inverse Cipher': '패러독스 훈련', 'Glittering Starwish': '트윙클 위시', 'Crystal Contract - Abundance': '샤드 계약·풍양',
+  // 2주년 이벤트
+  "Firmament's Vow": '침묵의 맹세, 끝없는 창공', 'Symphony of Mirth': '연회의 악장', 'Domicile Project': '보금자리 계획', 'Jubilant Celebration': '축제의 시간',
+  'Ex Tenebris': '어둠을 뚫고 재탄생', 'Clearsky Pact': '청명 협약',
+  'Echo Project': '메아리 계획', 'Exquisite Teabreak': '추억 가득 티타임', Iliad: '일리온 포위전', "Mayling's Gift": '메이링의 축하 선물', 'Shining♥ Manager For A Day': '샤이닝♥일일 점장',
 }
 const GF2_WORDS = new RegExp(`\\b(?:${Object.keys(GF2_KO).join('|')})\\b`, 'g')
 export const gf2Text = (text: string) => text.replace(/\(GMT\+0\)/g, '(KST)').replace(GF2_WORDS, (w) => GF2_KO[w])

@@ -131,7 +131,7 @@ const PARSERS: Record<string, Parser> = { hoyolab: { list: listPosts, body: post
 | 에픽세븐 | 스토브 공지 · 업데이트 · 이벤트 게시판 | `stove` |
 | 명일방주: 엔드필드 | 공식 홈페이지 새소식 | `endfield` |
 | 림버스 컴퍼니 | Steam 공식 뉴스 API (영어 공지, 그림 속 글자를 읽어 추출) | `steam` |
-| 소녀전선2: 망명 | Steam 공식 뉴스 API (영어 공지, 인형 이름은 한국 서버 표기로 바꿈) | `steam` |
+| 소녀전선2: 망명 | Steam 공식 뉴스 API (영어 공지, 확인한 인형·무기·이벤트 이름은 한국 서버 표기로 바꿈) | `steam` |
 | 실버 팰리스 | 비공식 팬 사이트 [실버 팰리스 연구소](https://silverpalacelab.com/ko/events/)의 일정표 (마크다운 판) | `silverpalacelab` |
 | 명일방주, 트릭컬 리바이브, 이환, 리버스: 1999, 스텔라 소라 | 없음 (아래 [수집 범위](#기술적으로-고민한-점) 참고) | - |
 
