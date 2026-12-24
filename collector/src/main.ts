@@ -4,10 +4,10 @@
 import { createHash } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import * as db from './db.ts'
-import { extractByClaude, extractByGemini, extractByRules, imagesOf, isImagePost, isScheduleTitle, offsetOf, readImages, type ExtractInput } from './extract.ts'
+import { bareTitle, extractByClaude, extractByGemini, extractByRules, imagesOf, isImagePost, isScheduleTitle, offsetOf, readImages, type ExtractInput } from './extract.ts'
 import { usableImage } from './image.ts'
 import { listPosts, postBody } from './hoyolab.ts'
-import { daumCafe, endfield, nexon, nikke, silverpalacelab, steam, stove, wuwa } from './sites.ts'
+import { azurlane, daumCafe, endfield, nexon, nikke, silverpalacelab, steam, stove, wuwa } from './sites.ts'
 import type { Extracted, Parser, Post, Source } from './types.ts'
 import { check, resolveAfterUpdate } from './validate.ts'
 
@@ -16,7 +16,7 @@ const DRY = process.argv.includes('--dry-run')
 const LLM = process.env.ANTHROPIC_API_KEY ? { name: 'Claude', run: extractByClaude }
   : process.env.GEMINI_API_KEY ? { name: 'Gemini', run: extractByGemini }
   : null
-const PARSERS: Record<string, Parser> = { hoyolab: { list: listPosts, body: postBody }, wuwa, nexon, stove, nikke, daum_cafe: daumCafe, endfield, steam, silverpalacelab }
+const PARSERS: Record<string, Parser> = { hoyolab: { list: listPosts, body: postBody }, wuwa, nexon, stove, nikke, daum_cafe: daumCafe, endfield, steam, silverpalacelab, azurlane }
 const MAX_AGE = 45 * 864e5 // 한 버전이 6주라 버전 안내가 유효한 동안 본다 (raw_posts 보관 기간과 같게)
 const PAUSE = 1500 // 요청 사이 간격(ms)
 // shortcut: Gemini 무료 등급의 분당 한도(약 10회)를 넘지 않게 호출 사이 6초. 유료로 바꾸면 줄인다.
@@ -24,6 +24,7 @@ const LLM_PAUSE = LLM?.name === 'Gemini' ? 6000 : 0
 
 // fallback: LLM이 실패해 규칙으로 대신 뽑았는지. 그런 글은 다음 수집 때 LLM으로 다시 뽑는다.
 async function extract(s: Source, p: Post, body: string, known: ExtractInput['known']): Promise<{ items: Extracted[]; fallback: boolean }> {
+  if (!body.trim()) return { items: [], fallback: false }
   const serverOffset = offsetOf(s.timezone, new Date(p.published_at))
   if (!LLM) return { items: extractByRules(p.title, body, serverOffset, p.published_at), fallback: false }
   try {
@@ -75,7 +76,7 @@ async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source, 
       if (DRY && text !== body) console.log(`  그림에서 읽음: ${p.title} (${text.length - body.length}자)`)
       const { items: raw, fallback } = await extract(s, p, text, conn ? await db.knownEvents(conn, rawId) : [])
       maints.unshift(...raw.filter((e) => e.type === 'maintenance' && check(e, p.published_at).publish)) // 추측한 점검 시각은 다른 일정에 쓰지 않음
-      const items = resolveAfterUpdate(raw, maints, p.published_at)
+      const items = resolveAfterUpdate(raw, maints, p.published_at).map((e) => (parser.estimated ? { ...e, title: `${bareTitle(e.title)} (예상)` } : e))
       const cover_url = items.length ? await usableImage(imagesOf(body)[0]) : null
       for (const e of items) {
         // DB 제약(end_at >= start_at)에 걸려 같은 공지의 나머지 일정까지 막지 않게, 날짜가 잘못된 일정만 버림
@@ -123,6 +124,7 @@ async function main() {
       ['아주르 프로밀리아', 'nexon', [forum('azurpromilia', 6808)]],
       ['림버스 컴퍼니', 'steam', ['https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=1973530&count=15&feeds=steam_community_announcements']],
       ['소녀전선2: 망명', 'steam', ['https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=3308670&count=15&feeds=steam_community_announcements']],
+      ['벽람항로', 'azurlane', ['https://azurlane.jp/api/news/list?index=1&size=15&type=3']],
       ['실버 팰리스', 'silverpalacelab', ['https://silverpalacelab.com/md/ko/events.md']],
     ]
     const only = process.argv.slice(2).find((a) => !a.startsWith('--'))

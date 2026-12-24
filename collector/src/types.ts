@@ -11,7 +11,8 @@ export type Post = {
 }
 
 // 소스별 수집기: 공지 목록과 글 하나의 본문. 본문의 그림은 [그림:주소] 표시로 남긴다.
-export type Parser = { list: (url: string) => Promise<Post[]>; body: (id: string) => Promise<string> }
+// estimated: 다른 나라 서버의 공지로 한국 일정을 짐작하는 소스. 제목 끝에 (예상)을 붙인다.
+export type Parser = { list: (url: string) => Promise<Post[]>; body: (id: string) => Promise<string>; estimated?: boolean }
 
 // 추출한 일정 (DB events 행이 되기 전)
 export type Extracted = {
