@@ -5,7 +5,7 @@ import { clean, cleanTitle, fromEnglish, imagesOf, extractByRules, isImagePost, 
 import { check, resolveAfterUpdate } from './validate.ts'
 import { htmlToText, withCover } from './hoyolab.ts'
 import { fitsBanner, imageSize } from './image.ts'
-import { cafeDate, gf2Text, parseCafeBody, parseCafeList, parseEndfieldBody, parseEndfieldList, parseLabPage, steamText } from './sites.ts'
+import { azurlaneText, cafeDate, gf2Text, parseCafeBody, parseCafeList, parseEndfieldBody, parseEndfieldList, parseLabPage, steamText } from './sites.ts'
 import type { Extracted } from './types.ts'
 
 const PUB = '2026-12-10T03:00:00Z'
@@ -305,4 +305,26 @@ test('다시 읽는 공지는 전에 뽑은 제목을 LLM에 함께 보여 줌',
   assert.match(userText({ ...input, known: [{ type: 'broadcast', title: 'Twitch 드롭스' }] }), /제목: 일정표[\s\S]*- broadcast \| Twitch 드롭스\n[\s\S]*본문:\n드롭스$/)
   assert.equal(userText({ ...input, known: [] }), userText(input))
   assert.doesNotMatch(userText(input), /전에 뽑은/)
+})
+
+test('벽람항로 일본 공지: 새로 여는 일정만 2주 뒤 한국 시각으로 바꾼다', () => {
+  const html = [
+    '■実施時間', '12月16日(水)14:00 ～ 12月16日(水)20:00',
+    '・期間限定イベント「私の主人公へ」開催', '開催期間：2026年12月16日(水)メンテナンス後～2027年1月7日(木)メンテナンスまで',
+    '・期間限定着せ替えミニイベント開催', '開催期間：2026年12月16日(水)メンテナンス後～2027年1月6日(水)23:59まで',
+    '下記の艦が期間限定建造で出現します。', '開催期間：12月16日(水)メンテナンス後～1月6日(水)23:59まで', 'UR', '「ノルマンディー」1.2% (pickup・先行実装)', '「クレマンソー(META)」0.5% (先行実装)',
+    '・お得パック', '販売期間：12月16日(水)メンテナンス後～1月6日(水)23:59まで',
+    '・前哨戦イベント「作戦準備 黒陽」開催', '開催期間：2026年12月10日(木)メンテナンス後～2027年1月13日(水)23:59まで',
+  ].map((l) => `<p>${l}</p>`).join('')
+  const body = azurlaneText(html, '2026-12-15T11:20:00Z', Date.parse(PUB))
+  assert.equal(body, [
+    'アップデートメンテナンス\n期間: 2026/12/31 11:00(KST) ~ 2026/12/31 17:00(KST)',
+    '期間限定イベント「私の主人公へ」\n期間: 2026/12/31 17:00(KST) ~ 2027/01/21 11:00(KST)',
+    '期間限定建造ピックアップ: ノルマンディー\n期間: 2026/12/31 17:00(KST) ~ 2027/01/20 23:59(KST)',
+  ].join('\n\n'))
+  // 일본어 공지라 한국어로 옮긴 제목도 자동 게시할 수 있어야 한다
+  const at = { start_at: '2026-12-31T17:00:00+09:00', end_at: '2027-01-21T11:00:00+09:00' }
+  const [e] = clean([{ ...base, type: 'event', title: '나의 주인공에게', ...at, confidence: 0.95 }], { title: '업데이트 안내', body, serverOffset: '+09:00', publishedAt: PUB })
+  assert.equal(e.confidence, 0.95)
+  assert.throws(() => azurlaneText('<p>x</p>', PUB))
 })

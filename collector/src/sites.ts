@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { fetchOk, getJson, HEADERS, htmlToText, mark, withCover } from './hoyolab.ts'
 import type { Parser, Post } from './types.ts'
 
@@ -218,4 +219,61 @@ export const silverpalacelab: Parser = {
     return [p]
   },
   body: async (id) => fromList(labBodies, id),
+}
+
+// 벽람항로: 한국 공지는 네이버 카페에만 있어, 약 2주 먼저 여는 일본 서버의 공식 점검 공지로 한국 일정을 짐작한다.
+// 날짜에 14일을 더한다. 일본은 화~금요일에 점검하지만 한국은 목요일이라, "점검 후/까지"는 그 주 목요일의 한국 점검 시각(11~17시)으로 바꾼다. 실제 한국 일정은 며칠 다를 수 있다.
+// 공지마다 진행 중인 이벤트를 다시 싣는데, 그때마다 LLM이 제목을 달리 옮기면 중복되므로 그 점검에서 새로 여는 것만 남긴다.
+const AZL_KO: Record<string, string> = {
+  '作戦準備 黒陽': '작전 준비: 흑일', 匣の中の序幕: '상자 속의 서막', 選べる軽量化海域復刻: '선택형 경량화 복각', '開幕！天使たちのアズールステージ': '개막! 천사들의 벽람 무대',
+}
+const JP_DATE = String.raw`(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日(?:[(（][^)）]*[)）])?\s*(\d{1,2}:\d{2}|メンテナンス)`
+const JP_PERIOD = new RegExp(`^(?:開催|出現|建造|実施)?期間[:：]\\s*${JP_DATE}後?\\s*[～~]\\s*${JP_DATE}`)
+export const azurlaneText = (html: string, publishedAt: string, now = Date.now()) => {
+  const pub = Date.parse(publishedAt)
+  const day = (y: string | undefined, mo: string, d: string) => {
+    const year = new Date(pub).getUTCFullYear()
+    const near = (y ? [+y] : [year - 1, year, year + 1]).map((n) => Date.UTC(n, +mo - 1, +d))
+    return near.reduce((p, c) => (Math.abs(c - pub) < Math.abs(p - pub) ? c : p))
+  }
+  // 점검에 맞물린 날짜는 maint(한국 점검 시각)를 쓴다. 안내 글자는 일본어로 둔다 (한국어 공지로 판정되면 옮긴 제목을 숨긴다).
+  const korea = (at: number, time: string, maint: string) => {
+    const isMaint = time === 'メンテナンス'
+    const to = at + (14 + (isMaint ? 4 - new Date(at).getUTCDay() : 0)) * 864e5
+    return `${iso(to).slice(0, 10).replaceAll('-', '/')} ${isMaint ? maint : time}(KST)`
+  }
+  const lines = htmlToText(html).split('\n').map((l) => l.trim()).filter(Boolean)
+  const m = lines[lines.findIndex((l) => l.includes('実施時間')) + 1]?.match(new RegExp(JP_DATE))
+  if (!m) throw new Error('벽람항로 점검 시각을 찾지 못함')
+  const update = day(m[1], m[2], m[3])
+  const out = update + 15 * 864e5 < now ? [] : [`アップデートメンテナンス\n期間: ${korea(update, 'メンテナンス', '11:00')} ~ ${korea(update, 'メンテナンス', '17:00')}`]
+  lines.forEach((l, i) => {
+    const p = l.match(JP_PERIOD)
+    const title = lines[i - 1] ?? ''
+    if (!p || /着せ替え|試着|衣装/.test(title)) return
+    const [start, end] = [day(p[1], p[2], p[3]), day(p[5], p[6], p[7])]
+    if (start < update || end + 14 * 864e5 < now) return
+    // 한정 건조는 제목에 함선 이름이 없어, 아래에 적힌 픽업 함선을 붙인다
+    const ships = title.includes('期間限定建造') ? lines.slice(i + 1, i + 20).flatMap((x) => x.match(/^「(.+?)」.*pickup/)?.[1] ?? []) : []
+    const name = ships.length ? `期間限定建造ピックアップ: ${ships.join(', ')}` : title.replace(/^・|開催$/g, '')
+    out.push(`${Object.entries(AZL_KO).reduce((t, [jp, ko]) => t.replace(jp, ko), name)}\n期間: ${korea(start, p[4], '17:00')} ~ ${korea(end, p[8], '11:00')}`)
+  })
+  return out.join('\n\n')
+}
+const azlBodies = new Map<string, string>()
+const azlDates = new Map<string, string>()
+export const azurlane: Parser = {
+  estimated: true,
+  list: async (url) =>
+    (await getJson(url)).data.rows
+      .filter((a: { title: string }) => a.title.startsWith('メンテナンスのお知らせ'))
+      .map((a: { id: number; content: string; publishTime: number }) => {
+        const id = String(a.id)
+        azlBodies.set(id, a.content)
+        const at = iso(Number(a.publishTime))
+        azlDates.set(id, at)
+        // 점검이 끝나면 제목만 "(完了)"로 바뀌므로 본문이 바뀔 때만 다시 읽는다
+        return post({ external_id: id, title: `업데이트 안내 (일본 서버 공지 ${id})`, url: `https://azurlane.jp/news/${id}`, published_at: at }, createHash('sha256').update(a.content).digest('hex'))
+      }),
+  body: async (id) => azurlaneText(fromList(azlBodies, id), fromList(azlDates, id)),
 }

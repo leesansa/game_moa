@@ -20,7 +20,8 @@ insert into games (slug, name, publisher, color, sort) values
   ('azurpromilia', '아주르 프로밀리아', '넥슨',           '#06b6d4', 15),
   ('reverse1999', '리버스: 1999',       'HaoPlay',        '#a16207', 16),
   ('stellasora',  '스텔라 소라',        'Yostar',         '#84cc16', 17),
-  ('gf2',         '소녀전선2: 망명',    'HaoPlay',        '#be185d', 18)
+  ('gf2',         '소녀전선2: 망명',    'HaoPlay',        '#be185d', 18),
+  ('azurlane',    '벽람항로',            'XD',             '#0369a1', 19)
 on conflict (slug) do nothing;
 
 -- 공식 앱 아이콘 (Google Play)
@@ -42,7 +43,8 @@ update games g set icon_url = 'https://play-lh.googleusercontent.com/' || v.path
   ('azurpromilia', '3RQcMLdaNzl3OpgQPr3cnwwbFeVyZq_iE3bmh7cs9f9YUZnl07MtWxCcKAsfRhrt47DFFAl1IQvyp2CRYIyN1cY'),
   ('reverse1999', 'EVu4ax1GxxSB2Adpbj9Lhu2D2Mnhwkt1hFlCHh0drUzaK-ChepMedhKEGxkokM9V3TmJXPnEGYLGzkzKgb_n'),
   ('stellasora', 'Z2nWaWU-7Crm6a8aWpBTy3bn9_ZDPacFjstvaOR0Wnll1LNhOt3Vs2oHlpxjth4Cio-b_IUZwTaNoOQPYjxnZA'),
-  ('gf2', 'N0Cq4MZ9VszB5TH_Wq229R62IuSVn1LfWwB3uhdjb0J_fsRn2hfHWc8XOEH7kAUs7Hg4SB2HLl_LEOj17YkwNQ')
+  ('gf2', 'N0Cq4MZ9VszB5TH_Wq229R62IuSVn1LfWwB3uhdjb0J_fsRn2hfHWc8XOEH7kAUs7Hg4SB2HLl_LEOj17YkwNQ'),
+  ('azurlane', 'HEN0N4GW0BaO9tK11cyQWKSve8Muefp0Z35WgsTcr9LseY6QmEjI3S9Emse_AmNYScSIqAhvHR8O3Teyj7gOQ1Y')
 ) as v(slug, path) where g.slug = v.slug and g.icon_url is null;
 
 -- 오늘 기준 상대 날짜라 언제 실행해도 달력에 보인다.
@@ -77,6 +79,7 @@ on conflict (game_id, url) do nothing;
 -- 명일방주·트릭컬·리버스: 1999·이환은 일정 공지가 네이버에만 있고 네이버 약관이 자동 수집을 금지해서 넣지 않는다.
 -- 스텔라 소라는 공식 사이트(요스타) 이용약관이 자동 수집을 금지해서 넣지 않는다.
 -- 실버 팰리스는 공식 채널 대신 수집을 허용하는 비공식 팬 사이트(실버 팰리스 연구소)의 일정표를 읽는다.
+-- 벽람항로는 한국 공지가 네이버 카페에만 있어, 2주 먼저 여는 일본 공식 공지로 한국 일정을 짐작한다(제목에 "(예상)").
 insert into sources (game_id, kind, url, parser_key)
 select g.id, 'site', v.url, v.parser_key
 from (values
@@ -91,7 +94,8 @@ from (values
   (9, 'azurpromilia', 'nexon',    'https://forum.nexon.com/api/v1/board/6808/threads?alias=azurpromilia&pageNo=1&paginationType=PAGING&pageSize=15&blockSize=5'),
   (10, 'limbus',      'steam',    'https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=1973530&count=15&feeds=steam_community_announcements'),
   (11, 'silverpalace', 'silverpalacelab', 'https://silverpalacelab.com/md/ko/events.md'),
-  (12, 'gf2',         'steam',    'https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=3308670&count=15&feeds=steam_community_announcements')
+  (12, 'gf2',         'steam',    'https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=3308670&count=15&feeds=steam_community_announcements'),
+  (13, 'azurlane',    'azurlane', 'https://azurlane.jp/api/news/list?index=1&size=15&type=3')
 ) as v(ord, slug, parser_key, url)
 join games g on g.slug = v.slug
 order by v.ord
