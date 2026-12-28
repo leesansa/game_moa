@@ -22,3 +22,15 @@ export const rewardText = (raw: string) =>
     })
     .filter(Boolean)
     .join(' · ')
+
+type Dated = { game_id: number; expires_at: string | null }
+// 캐시된 사이 만료된 코드를 뺀다
+export const usable = <T extends Dated>(codes: T[], now: number) => codes.filter((c) => !c.expires_at || Date.parse(c.expires_at) > now)
+
+// 코드가 많은 한 게임이 자리를 다 차지하지 않게 게임마다 돌아가며 하나씩 고른다 (codes는 최신순)
+export function pickCodes<T extends Dated>(codes: T[], gameIds: number[], now: number, max: number): T[] {
+  const alive = usable(codes, now)
+  const queues = gameIds.map((id) => alive.filter((c) => c.game_id === id))
+  const rounds = Math.max(0, ...queues.map((q) => q.length))
+  return Array.from({ length: rounds }, (_, i) => queues.flatMap((q) => q.slice(i, i + 1))).flat().slice(0, max)
+}

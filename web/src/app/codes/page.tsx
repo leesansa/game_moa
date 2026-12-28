@@ -5,7 +5,7 @@ import { CopyButton } from '@/components/CopyButton'
 import { EmptyState, GameIcon } from '@/components/ScheduleUI'
 import { SiteHeader } from '@/components/SiteHeader'
 import { ThemeToggle } from '@/components/ThemeToggle'
-import { isAutoGame, redeemUrl, rewardText } from '@/lib/codes'
+import { isAutoGame, redeemUrl, rewardText, usable } from '@/lib/codes'
 import { kstDate, md, mdhm, requestTime } from '@/lib/date'
 import { getCodes } from '@/lib/events'
 
@@ -42,7 +42,7 @@ async function Codes() {
   await connection() // 빌드할 때 DB를 읽지 않게 요청 때 그린다 (조회는 1시간 캐시)
   const now = requestTime()
   const { games, codes: cached } = await getCodes()
-  const codes = cached.filter((c) => !c.expires_at || Date.parse(c.expires_at) > now) // 캐시된 사이 만료된 코드
+  const codes = usable(cached, now)
   const groups = games.map((game) => ({ game, codes: codes.filter((c) => c.game_id === game.id) })).filter((g) => g.codes.length)
   if (!groups.length) return <div className="mt-6"><EmptyState>지금 쓸 수 있는 리딤코드가 없습니다.</EmptyState></div>
   return (
