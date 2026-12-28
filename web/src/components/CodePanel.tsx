@@ -1,8 +1,8 @@
 import Link from 'next/link'
 import { pickCodes, rewardText } from '@/lib/codes'
-import { mdhm } from '@/lib/date'
 import { getCodes } from '@/lib/events'
 import type { Game } from '@/lib/types'
+import { CodeExpiry } from './CodeExpiry'
 import { CopyButton } from './CopyButton'
 import { GameIcon } from './ScheduleUI'
 
@@ -33,7 +33,7 @@ export async function CodePanel({ games, now }: { games: Game[]; now: number }) 
               <div className="min-w-0 flex-1">
                 <p className="font-mono text-sm font-bold select-all [overflow-wrap:anywhere]">{code.code}</p>
                 <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted [overflow-wrap:anywhere]">{rewardText(code.rewards) || '보상 정보 없음'}</p>
-                {code.expires_at && <p className="text-xs leading-5 tabular-nums text-muted">{mdhm(code.expires_at)} 만료</p>}
+                <p className="mt-2"><CodeExpiry at={code.expires_at} now={now} /></p>
               </div>
               <CopyButton text={code.code} />
             </div>
