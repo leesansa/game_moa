@@ -1,8 +1,8 @@
 'use client'
 import { useActionState } from 'react'
-import { login, saveEvent, saveGame, type FormState } from '@/app/admin/actions'
+import { importCodes, login, reviewCode, saveEvent, saveGame, type FormState } from '@/app/admin/actions'
 import { kstInput, TIMEZONES } from '@/lib/admin-form'
-import { TYPE_LABEL, type Game, type GameEvent } from '@/lib/types'
+import { TYPE_LABEL, type Game, type GameEvent, type RedeemCode } from '@/lib/types'
 
 const input = 'mt-1 block w-full min-h-10 rounded-lg border border-line bg-surface px-3 text-sm font-normal text-ink'
 const label = 'block text-xs font-semibold text-muted'
@@ -12,7 +12,7 @@ const plain = `${button} border-line bg-surface text-ink hover:border-accent`
 const start: FormState = { n: 0 }
 
 function Message({ state }: { state: FormState }) {
-  return <p role="status" className={`text-sm font-medium ${state.error ? 'text-alert' : 'text-accent'}`}>{state.error ?? state.ok}</p>
+  return <p role="status" className={`text-sm font-medium whitespace-pre-line [overflow-wrap:anywhere] ${state.error ? 'text-alert' : 'text-accent'}`}>{state.error ?? state.ok}</p>
 }
 
 // 폼의 key={state.n}: 저장할 때마다 새로 그려, 성공하면 저장된 값으로 실패하면 입력하던 값으로 채운다
@@ -94,6 +94,37 @@ export function GameForm({ game }: { game?: AdminGame }) {
       </label>
       <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
         <button disabled={pending} className={primary}>{game ? '저장' : '게임 추가'}</button>
+        <Message state={state} />
+      </div>
+    </form>
+  )
+}
+
+export function CodeImportForm() {
+  const [state, action, pending] = useActionState(importCodes, start)
+  return (
+    <form key={state.n} action={action} className="space-y-3">
+      <label className={label}>Duet이 정리한 표
+        <textarea name="text" required rows={6} defaultValue={state.values?.text} placeholder="| 게임 | 코드 | 보상 | 만료일 | 출처 |" className={`${input} py-2 font-mono`} />
+      </label>
+      <button disabled={pending} className={primary}>{pending ? '넣는 중…' : '후보로 넣기'}</button>
+      <Message state={state} />
+    </form>
+  )
+}
+
+export function CodeReviewForm({ code }: { code: RedeemCode & { status: string } }) {
+  const [state, action, pending] = useActionState(reviewCode, start)
+  const v = state.values ?? { rewards: code.rewards, expires_at: code.expires_at ? kstInput(code.expires_at) : '' }
+  return (
+    <form key={state.n} action={action} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_14rem]">
+      <input type="hidden" name="id" value={code.id} />
+      <label className={label}>보상<input name="rewards" maxLength={200} defaultValue={v.rewards} className={input} /></label>
+      <label className={label}>만료 (한국 시간, 모르면 비움)<input name="expires_at" type="datetime-local" defaultValue={v.expires_at} className={input} /></label>
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+        {code.status !== 'published' && <button name="intent" value="published" disabled={pending} className={primary}>게시</button>}
+        {code.status === 'published' && <button name="intent" value="save" disabled={pending} className={primary}>저장</button>}
+        {code.status !== 'rejected' && <button name="intent" value="rejected" disabled={pending} className={plain}>{code.status === 'published' ? '사이트에서 숨기기' : '거절'}</button>}
         <Message state={state} />
       </div>
     </form>

@@ -39,13 +39,14 @@ export function sampleData(from: string): { games: Game[]; events: GameEvent[] }
 }
 
 export function sampleCodes(): { games: Game[]; codes: RedeemCode[] } {
-  const seen = { first_seen_at: '2026-12-28T00:00:00Z', last_seen_at: '2026-12-28T00:00:00Z' }
+  const seen = { source_url: null, expires_at: null, first_seen_at: '2026-12-28T00:00:00Z', last_seen_at: '2026-12-28T00:00:00Z' }
   return {
     games,
     codes: [
       { id: 1, game_id: 1, code: 'SAMPLECODE1', rewards: 'Primogem*60;Mora*10000', ...seen },
       { id: 2, game_id: 1, code: 'SAMPLECODE2', rewards: '', ...seen },
       { id: 3, game_id: 2, code: 'SAMPLECODE3', rewards: '60 stellar jade and one fuel', ...seen },
+      { id: 4, game_id: 6, code: 'SAMPLECODE4', rewards: '쥬얼 ×300', ...seen, source_url: 'https://example.com/', expires_at: '2099-12-31T14:59:00Z' },
     ],
   }
 }

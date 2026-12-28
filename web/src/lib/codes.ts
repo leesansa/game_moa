@@ -4,7 +4,9 @@ const REDEEM: Record<string, string> = {
   hsr: 'https://hsr.hoyoverse.com/gift?code=',
   zzz: 'https://zenless.hoyoverse.com/redemption?code=',
 }
-export const redeemUrl = (slug: string, code: string) => (Object.hasOwn(REDEEM, slug) ? REDEEM[slug] + encodeURIComponent(code) : null)
+// 공개 API로 자동 수집하는 게임. 나머지는 관리자가 후보를 확인해 올린다.
+export const isAutoGame = (slug: string) => Object.hasOwn(REDEEM, slug)
+export const redeemUrl = (slug: string, code: string) => (isAutoGame(slug) ? REDEEM[slug] + encodeURIComponent(code) : null)
 
 // 출처의 보상은 영어라서 주요 재화만 게임 안 표기로 바꾼다. 모르는 이름은 영어 그대로 둔다.
 const KO: Record<string, string> = { primogem: '원석', primogems: '원석', mora: '모라', 'stellar jade': '성옥', polychrome: '폴리크롬', denny: '데니' }

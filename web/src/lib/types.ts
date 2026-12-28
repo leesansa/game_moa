@@ -25,4 +25,4 @@ export type GameEvent = {
   image_url: string | null
 }
 
-export type RedeemCode = { id: number; game_id: number; code: string; rewards: string; first_seen_at: string; last_seen_at: string }
+export type RedeemCode = { id: number; game_id: number; code: string; rewards: string; source_url: string | null; expires_at: string | null; first_seen_at: string; last_seen_at: string }

@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 
-export function CopyButton({ text }: { text: string }) {
+export function CopyButton({ text, name = text }: { text: string; name?: string }) {
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle')
   useEffect(() => {
     if (state === 'idle') return
@@ -17,7 +17,7 @@ export function CopyButton({ text }: { text: string }) {
     }
   }
   return (
-    <button type="button" onClick={copy} aria-label={`${text} 복사`} className="inline-flex min-h-11 min-w-20 cursor-pointer items-center justify-center rounded-full bg-accent px-4 text-sm font-bold text-paper hover:opacity-90">
+    <button type="button" onClick={copy} aria-label={`${name} 복사`} className="inline-flex min-h-11 min-w-20 cursor-pointer items-center justify-center rounded-full bg-accent px-4 text-sm font-bold text-paper hover:opacity-90">
       <span aria-hidden="true">{state === 'done' ? '복사됨' : state === 'failed' ? '복사 실패' : '복사'}</span>
       <span role="status" className="sr-only">{state === 'done' ? '복사했습니다' : state === 'failed' ? '복사하지 못했습니다. 코드를 직접 선택해 주세요' : ''}</span>
     </button>
