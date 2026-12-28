@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import Link from 'next/link'
 import { connection } from 'next/server'
+import { CodeFilters } from '@/components/CodeFilters'
 import { CodeExpiry } from '@/components/CodeExpiry'
 import { CopyButton } from '@/components/CopyButton'
 import { EmptyState, GameIcon } from '@/components/ScheduleUI'
@@ -44,16 +45,30 @@ export default function Page({ searchParams }: { searchParams: Promise<Params> }
 }
 
 async function Codes({ searchParams }: { searchParams: Promise<Params> }) {
-  const deadline = (await searchParams).sort === 'deadline'
+  const params = await searchParams
+  const deadline = params.sort === 'deadline'
   await connection() // 빌드할 때 DB를 읽지 않게 요청 때 그린다 (조회는 1시간 캐시)
   const now = requestTime()
   const { games, codes: cached } = await getCodes()
-  const codes = usable(cached, now)
-  const groups = games.map((game) => ({ game, codes: codes.filter((c) => c.game_id === game.id) })).filter((g) => g.codes.length)
+  const alive = usable(cached, now)
+  const ready = games.filter((game) => alive.some((c) => c.game_id === game.id))
+  // 주소의 게임 중 코드가 있는 것만 쓴다. 하나도 없으면 모두 보여 준다
+  const asked = typeof params.games === 'string' ? params.games.split(',') : []
+  const picked = ready.filter((game) => asked.includes(game.slug)).map((game) => game.slug)
+  const shown = picked.length ? ready.filter((game) => picked.includes(game.slug)) : ready
+  const codes = alive.filter((c) => shown.some((game) => game.id === c.game_id))
+  const href = (slugs: string[], byEnd: boolean) => {
+    const query = [slugs.length && `games=${slugs.join(',')}`, byEnd && 'sort=deadline'].filter(Boolean).join('&')
+    return query ? `/codes?${query}` : '/codes'
+  }
+  const groups = shown.map((game) => ({ game, codes: codes.filter((c) => c.game_id === game.id) }))
   if (!groups.length) return <div className="mt-6"><EmptyState>지금 쓸 수 있는 리딤코드가 없습니다.</EmptyState></div>
-  const tabs = <nav aria-label="리딤코드 정렬" className="mt-6 inline-flex rounded-full border border-line bg-surface p-1">
-    {([['/codes', '게임별', !deadline], ['/codes?sort=deadline', '마감 임박순', deadline]] as const).map(([href, label, on]) => <Link key={href} scroll={false} href={href} aria-current={on ? 'page' : undefined} className={`inline-flex min-h-10 items-center rounded-full px-5 text-sm font-bold transition-colors motion-reduce:transition-none ${on ? 'bg-accent text-paper' : 'text-muted hover:text-ink'}`}>{label}</Link>)}
+  const tabs = <>
+  <CodeFilters games={ready} pending={games.filter((game) => !ready.includes(game))} picked={picked} href={(slugs) => href(slugs, deadline)} />
+  <nav aria-label="리딤코드 정렬" className="mt-5 inline-flex rounded-full border border-line bg-surface p-1">
+    {([[href(picked, false), '게임별', !deadline], [href(picked, true), '마감 임박순', deadline]] as const).map(([to, label, on]) => <Link key={label} scroll={false} href={to} aria-current={on ? 'page' : undefined} className={`inline-flex min-h-10 items-center rounded-full px-5 text-sm font-bold transition-colors motion-reduce:transition-none ${on ? 'bg-accent text-paper' : 'text-muted hover:text-ink'}`}>{label}</Link>)}
   </nav>
+  </>
   if (deadline) {
     const gameOf = new Map(games.map((game) => [game.id, game]))
     return (
