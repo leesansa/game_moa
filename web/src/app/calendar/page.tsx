@@ -7,6 +7,7 @@ import { DeadlinePanel } from '@/components/DeadlinePanel'
 import { ListView } from '@/components/ListView'
 import { ScheduleFilters } from '@/components/ScheduleFilters'
 import { ViewIcon } from '@/components/ScheduleUI'
+import { SiteHeader } from '@/components/SiteHeader'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { eventState, groupEvents, sortGames } from '@/components/schedule'
 import { addDays, addMonths, dayDiff, isYmd, monthOf, requestTime, todayKst } from '@/lib/date'
@@ -22,13 +23,7 @@ export default function Page({ searchParams }: { searchParams: Promise<Params> }
   return (
     <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-8 lg:px-12">
       <a href="#schedule" className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:z-50 focus:rounded focus:bg-surface focus:p-3">일정으로 건너뛰기</a>
-      <header className="flex h-16 items-center justify-between border-b border-line sm:h-20">
-        <Link href="/calendar" aria-label="게임 모아 일정 홈" className="flex items-center gap-3">
-          <span aria-hidden="true" className="grid size-7 grid-cols-2 gap-1 text-accent"><span className="rounded-tl-lg bg-current" /><span className="rounded-tr-sm bg-current" /><span className="rounded-bl-sm bg-current" /><span className="rounded-br-lg border-2 border-current" /></span>
-          <span className="text-xl font-extrabold tracking-tight">게임 모아<span className="ml-2 align-middle text-accent">.</span></span>
-        </Link>
-        <span className="flex items-center gap-2 text-sm font-medium text-muted"><span aria-hidden="true" className="h-4 w-px bg-line" />게임 일정표</span>
-      </header>
+      <SiteHeader current="/calendar" />
       <main id="schedule" className="py-5 sm:py-8">
         <Suspense fallback={<div role="status" className="rounded-xl border border-line bg-surface px-6 py-20 text-sm text-muted">일정을 불러오는 중…</div>}>
           <Board searchParams={searchParams} />

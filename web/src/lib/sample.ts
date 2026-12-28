@@ -1,5 +1,5 @@
 import { addDays, kstMidnight } from './date'
-import type { Game, GameEvent, EventType } from './types'
+import type { Game, GameEvent, EventType, RedeemCode } from './types'
 
 // Supabase 키가 없을 때만 쓰는 예시 데이터 (supabase/seed.sql과 같은 게임·비슷한 일정).
 // 표시 범위 첫날(from) 기준 상대 날짜라 어느 주를 열어도 보인다.
@@ -36,4 +36,16 @@ export function sampleData(from: string): { games: Game[]; events: GameEvent[] }
     image_url: null,
   }))
   return { games, events }
+}
+
+export function sampleCodes(): { games: Game[]; codes: RedeemCode[] } {
+  const seen = { first_seen_at: '2026-12-28T00:00:00Z', last_seen_at: '2026-12-28T00:00:00Z' }
+  return {
+    games,
+    codes: [
+      { id: 1, game_id: 1, code: 'SAMPLECODE1', rewards: 'Primogem*60;Mora*10000', ...seen },
+      { id: 2, game_id: 1, code: 'SAMPLECODE2', rewards: '', ...seen },
+      { id: 3, game_id: 2, code: 'SAMPLECODE3', rewards: '60 stellar jade and one fuel', ...seen },
+    ],
+  }
 }
