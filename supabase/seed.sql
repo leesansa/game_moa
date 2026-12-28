@@ -100,3 +100,10 @@ from (values
 join games g on g.slug = v.slug
 order by v.ord
 on conflict (game_id, url) do nothing;
+
+-- 리딤코드: 비공식 공개 API hoyo-codes (https://github.com/seriaati/hoyo-codes)
+insert into sources (game_id, kind, url, parser_key)
+select g.id, 'site', 'https://hoyo-codes.seria.moe/codes?game=' || v.game, 'hoyo_codes'
+from (values ('genshin', 'genshin'), ('hsr', 'hkrpg'), ('zzz', 'nap')) as v(slug, game)
+join games g on g.slug = v.slug
+on conflict (game_id, url) do nothing;

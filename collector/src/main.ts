@@ -3,6 +3,7 @@
 //   npm run dry [게임]   DB 없이 최근 공지를 추출해 화면에 출력만 함 (예: npm run dry 니케)
 import { createHash } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { fetchCodes, saveCodes } from './codes.ts'
 import * as db from './db.ts'
 import { extractByClaude, extractByGemini, extractByRules, imagesOf, isImagePost, isScheduleTitle, offsetOf, readImages, type ExtractInput } from './extract.ts'
 import { usableImage } from './image.ts'
@@ -44,6 +45,12 @@ async function alert(text: string) {
 }
 
 async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source, maints: { end_at: string }[]) {
+  // 리딤코드는 공지가 아니라 목록 하나라서 일정 추출을 거치지 않는다
+  if (s.parser_key === 'hoyo_codes') {
+    const codes = await fetchCodes(s.url)
+    if (!conn) for (const c of codes) console.log(`  [리딤코드] ${c.code} | ${c.rewards || '보상 정보 없음'}`)
+    return conn ? saveCodes(conn, s.game_id, codes) : codes.length
+  }
   const parser = PARSERS[s.parser_key]
   if (!parser) throw new Error(`파서 없음: ${s.parser_key}`)
   const posts = (await parser.list(s.url)).filter((p) => Date.now() - Date.parse(p.published_at) < MAX_AGE)
@@ -126,6 +133,7 @@ async function main() {
       ['소녀전선2: 망명', 'steam', ['https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=3308670&count=15&feeds=steam_community_announcements']],
       ['벽람항로', 'azurlane', ['https://azurlane.jp/api/news/list?index=1&size=15&type=3']],
       ['실버 팰리스', 'silverpalacelab', ['https://silverpalacelab.com/md/ko/events.md']],
+      ['리딤코드', 'hoyo_codes', ['genshin', 'hkrpg', 'nap'].map((game) => `https://hoyo-codes.seria.moe/codes?game=${game}`)],
     ]
     const only = process.argv.slice(2).find((a) => !a.startsWith('--'))
     for (const [game_name, parser_key, urls] of list.filter(([g]) => !only || g.includes(only))) {

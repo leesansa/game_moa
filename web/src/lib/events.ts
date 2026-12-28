@@ -1,8 +1,8 @@
 import { cacheLife, cacheTag } from 'next/cache'
 import { createClient } from '@supabase/supabase-js'
 import { addDays, kstMidnight } from './date'
-import { sampleData } from './sample'
-import type { Game, GameEvent } from './types'
+import { sampleCodes, sampleData } from './sample'
+import type { Game, GameEvent, RedeemCode } from './types'
 
 // from ~ to(KST, 양 끝 포함)와 기간이 겹치는 published 일정과 게임 목록.
 // 수집기는 캐시를 지우지 않으므로, 새로 모은 일정은 cacheLife('hours')로 캐시가 갱신될 때(최대 약 1시간 뒤) 보인다.
@@ -30,4 +30,24 @@ export async function getBoardData(from: string, to: string): Promise<{ games: G
   if (games.error) throw new Error(`games 조회 실패: ${games.error.message}`)
   if (events.error) throw new Error(`events 조회 실패: ${events.error.message}`)
   return { games: games.data, events: events.data }
+}
+
+// 지금 쓸 수 있는 리딤코드(켜진 것만 RLS가 보여 준다)와 게임 목록. 새로 확인한 코드부터.
+export async function getCodes(): Promise<{ games: Game[]; codes: RedeemCode[] }> {
+  'use cache'
+  cacheLife('hours')
+  cacheTag('codes')
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+  if (!url || !key) return sampleCodes()
+
+  const sb = createClient(url, key, { auth: { persistSession: false } })
+  const [games, codes] = await Promise.all([
+    sb.from('games').select('id, slug, name, color, icon_url').order('sort'),
+    sb.from('redeem_codes').select('id, game_id, code, rewards, first_seen_at, last_seen_at').order('first_seen_at', { ascending: false }).order('id'),
+  ])
+  if (games.error) throw new Error(`games 조회 실패: ${games.error.message}`)
+  if (codes.error) throw new Error(`redeem_codes 조회 실패: ${codes.error.message}`)
+  return { games: games.data, codes: codes.data }
 }
