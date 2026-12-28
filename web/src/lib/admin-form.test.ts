@@ -17,6 +17,7 @@ test('잘못된 일정 입력을 거른다', () => {
   assert.match(err(parseEvent({ ...ev, type: 'toString' })), /종류/)
   assert.match(err(parseEvent({ ...ev, source_url: 'javascript:alert(1)' })), /원문/)
   assert.match(err(parseEvent({ ...ev, start_at: '2026-13-40T00:00' })), /시각/)
+  assert.match(err(parseEvent({ ...ev, start_at: '2026-02-31T00:00' })), /시각/)
   assert.match(err(parseEvent({ ...ev, title: ' ' })), /제목/)
   assert.equal(parseEvent({ ...ev, image_url: 'https://i.ytimg.com/vi/x/hqdefault.jpg' }).ok, true)
   for (const image_url of ['http://i.ytimg.com/a.jpg', 'https://i.ytimg.com.evil.com/a.jpg', 'x']) assert.match(err(parseEvent({ ...ev, image_url })), /그림/)

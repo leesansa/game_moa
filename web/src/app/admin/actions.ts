@@ -1,7 +1,8 @@
 'use server'
-import { updateTag } from 'next/cache'
+import { refresh, updateTag } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { parseEvent, parseGame } from '@/lib/admin-form'
+import { parseCandidates, parseCodeReview } from '@/lib/code-import'
 import { requireAdmin, sessionClient } from '@/lib/supabase'
 
 // values: 실패했을 때 입력하던 값을 되돌려 준다 (React가 액션 뒤에 폼을 비우므로)
@@ -67,5 +68,39 @@ export async function saveGame(prev: FormState, fd: FormData): Promise<FormState
     : await sb.from('games').insert(parsed.value)
   if (error) return fail(error.code === '23505' ? '이미 있는 주소 이름입니다.' : `저장하지 못했습니다: ${error.message}`)
   updateTag('events')
+  updateTag('codes')
   return { n: prev.n + 1, ok: values.id ? '저장했습니다.' : '게임을 추가했습니다.' }
+}
+
+// Duet이 정리한 표를 붙여 넣어 후보(draft)로 저장한다. 이미 있는 코드(게시·거절 포함)는 건드리지 않는다.
+export async function importCodes(prev: FormState, fd: FormData): Promise<FormState> {
+  const sb = await requireAdmin()
+  const { text = '' } = fields(fd)
+  const fail = (error: string): FormState => ({ n: prev.n + 1, error, values: { text } })
+  const games = await sb.from('games').select('id, slug, name')
+  if (games.error) return fail(`게임 목록을 읽지 못했습니다: ${games.error.message}`)
+  const { rows, errors } = parseCandidates(text.slice(0, 50_000), games.data)
+  const skipped = errors.length ? `\n읽지 못한 줄 ${errors.length}개\n${errors.slice(0, 10).join('\n')}` : ''
+  if (!rows.length) return fail(`넣을 코드가 없습니다.${skipped}`)
+  const { data, error } = await sb
+    .from('redeem_codes')
+    .upsert(rows.map((r) => ({ ...r, status: 'draft' })), { onConflict: 'game_id,code', ignoreDuplicates: true })
+    .select('id')
+  if (error) return fail(`저장하지 못했습니다: ${error.message}`)
+  refresh()
+  return { n: prev.n + 1, ok: `새 후보 ${data.length}개를 넣었습니다. 이미 있던 코드 ${rows.length - data.length}개는 그대로 두었습니다.${skipped}` }
+}
+
+export async function reviewCode(prev: FormState, fd: FormData): Promise<FormState> {
+  const sb = await requireAdmin()
+  const values = fields(fd)
+  const fail = (error: string): FormState => ({ n: prev.n + 1, error, values })
+  const parsed = parseCodeReview(values)
+  if (!parsed.ok) return fail(parsed.error)
+  const status = values.intent === 'published' || values.intent === 'rejected' ? { status: values.intent } : {}
+  const { data, error } = await sb.from('redeem_codes').update({ ...parsed.value, ...status }).eq('id', values.id).select('id').maybeSingle()
+  if (error) return fail(`저장하지 못했습니다: ${error.message}`)
+  if (!data) return fail('코드를 찾지 못했습니다.')
+  updateTag('codes')
+  return { n: prev.n + 1, ok: '저장했습니다.' }
 }

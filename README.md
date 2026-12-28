@@ -310,7 +310,7 @@ create policy "admin write events" on events for all to authenticated
 | --- | --- |
 | 방문자 | 게시된 일정, 쓸 수 있는 리딤코드, 켜져 있는 게임 읽기 |
 | 로그인했지만 관리자가 아닌 사람 | 방문자와 같음 |
-| 관리자 | 일정과 게임 추가 · 수정, 수집 상태 보기 (삭제는 할 수 없음) |
+| 관리자 | 일정, 게임, 리딤코드 추가 · 수정, 수집 상태 보기 (삭제는 할 수 없음) |
 | 수집기 (secret 키) | 전체. 키는 GitHub Secrets에만 둠 |
 
 ---
@@ -321,7 +321,8 @@ create policy "admin write events" on events for all to authenticated
   - **달력**은 한 달 단위로 보여 주고, 달을 넘기면 옆으로 미끄러지듯 바뀝니다. 게임은 마감이 가까운 순서가 기본이고 이름순으로 바꿀 수 있습니다.
   - **마감 가까운 일정**은 넓은 화면에서 달력 옆에 따로 보여 주며, 위에서 고른 관심 게임과 종류를 똑같이 따릅니다.
   - 화이트 모드와 다크 모드를 고를 수 있습니다.
-- **리딤코드** (`/codes`): 원신, 스타레일, 젠레스 존 제로에서 지금 쓸 수 있는 코드를 복사 버튼과 공식 교환 페이지 링크와 함께 보여 줍니다. 공식 공지에는 코드가 거의 실리지 않아, 코드가 살아 있는지 매일 확인하는 비공식 공개 API [hoyo-codes](https://github.com/seriaati/hoyo-codes)를 하루 한 번 읽습니다. LLM은 쓰지 않습니다.
+- **리딤코드** (`/codes`): 지금 쓸 수 있는 코드를 복사 버튼과 함께 보여 줍니다. 원신, 스타레일, 젠레스 존 제로는 자동으로 수집합니다. 공식 공지에는 코드가 거의 실리지 않아, 코드가 살아 있는지 매일 확인하는 비공식 공개 API [hoyo-codes](https://github.com/seriaati/hoyo-codes)를 하루 한 번 읽습니다. LLM은 쓰지 않습니다.
+  - 나머지 게임은 Claude Duet이 정리한 표를 관리자가 `/admin/codes`에 붙여 넣고, 출처를 확인한 코드만 게시합니다. 붙여 넣은 글은 칸마다 검사하고([`code-import.ts`](web/src/lib/code-import.ts)), 거절한 코드는 남겨 두어 다시 후보로 올라오지 않습니다. Duet에 보낼 지시문도 이 화면에서 복사합니다.
 - **관리자** (`/admin`): 확인 필요 · 게시 중 · 숨김 일정을 고치고, 일정과 게임을 직접 추가하고, 채널별 수집 상태와 최근 오류를 봅니다. 저장하면 캐시를 비워 사이트에 바로 반영합니다.
 
 모든 저장은 Server Action의 첫 줄에서 관리자인지 확인하고, 입력값을 검사한 뒤 DB에 씁니다([`actions.ts`](web/src/app/admin/actions.ts) · [`admin-form.ts`](web/src/lib/admin-form.ts)).
@@ -354,7 +355,7 @@ export async function saveEvent(prev: FormState, fd: FormData): Promise<FormStat
 - 대부분 공식 API가 아니라 홈페이지가 쓰는 주소를 읽으므로, 사이트가 개편되면 파서를 고쳐야 합니다.
 - 점검 공지보다 이벤트 공지를 먼저 수집하면, 나중에 점검 시각을 알게 돼도 시작 시각을 다시 채우지 않습니다.
 - 전에 뽑은 제목을 보여 줘도 LLM이 같은 일정을 전혀 다른 이름으로 적으면, 공지가 수정됐을 때 중복 일정이 생길 수 있습니다.
-- 리딤코드는 만료일을 알 수 없고, 특정 지역에서만 되는 코드가 섞일 수 있습니다. 호요버스 게임 3개만 다룹니다.
+- 리딤코드는 만료일을 알 수 없고, 특정 지역에서만 되는 코드가 섞일 수 있습니다. 호요버스 게임 3개 말고는 관리자가 표를 붙여 넣어야 합니다.
 - 마감 알림과 캘린더 구독(ICS)은 아직 만들지 않았습니다.
 
 ---
@@ -364,7 +365,7 @@ export async function saveEvent(prev: FormState, fd: FormData): Promise<FormStat
 Node 내장 테스트를 돌립니다. 실제 공지에서 나온 표기를 그대로 사례로 씁니다.
 
 - **수집기**: 제목 분류, 그림과 일정 잇기, 시각 변환, 지어낸 날짜 걸러내기, "점검 후" 채우기, 카페 본문 자르기, 같은 일정 판단과 관리자 수정 지키기, 리딤코드 거르기와 만료 처리
-- **사이트**: 한국 시간 계산, 마감 임박 판단, 달력 막대 위치, 게임 정렬, 관리자 입력 검사, 허용한 그림 서버 확인, 리딤코드 보상 표기
+- **사이트**: 한국 시간 계산, 마감 임박 판단, 달력 막대 위치, 게임 정렬, 관리자 입력 검사, 허용한 그림 서버 확인, 리딤코드 보상 표기와 붙여 넣은 표 검사
 
 수집 워크플로는 매번 타입 검사와 테스트를 먼저 통과해야 수집을 시작합니다([`collect.yml`](.github/workflows/collect.yml)).
 
@@ -425,7 +426,7 @@ npm test
 
 **DB까지 준비하기**
 
-1. Supabase 프로젝트를 만들고 SQL Editor에서 `0001_init.sql` → `0002_grants.sql` → `0003_admin.sql` → `0004_images.sql` → `0005_drop_unused_columns.sql` → `0006_redeem_codes.sql` → `seed.sql` 순서로 실행합니다. `seed.sql`은 예시 일정을 넣으므로 한 번만 실행합니다.
+1. Supabase 프로젝트를 만들고 SQL Editor에서 `0001_init.sql` → `0002_grants.sql` → `0003_admin.sql` → `0004_images.sql` → `0005_drop_unused_columns.sql` → `0006_redeem_codes.sql` → `0007_code_review.sql` → `seed.sql` 순서로 실행합니다. `seed.sql`은 예시 일정을 넣으므로 한 번만 실행합니다.
 2. `web/.env.local`에는 URL과 publishable 키를, `collector/.env`에는 URL과 secret 키를 넣습니다.
 3. 관리자는 Authentication → Users에서 계정을 만든 뒤 `insert into admins (user_id) select id from auth.users where email = '<이메일>';`로 등록합니다.
 4. 자동 수집은 저장소 Secrets에 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`(선택 `DISCORD_WEBHOOK_URL`)를 넣으면 시작됩니다.

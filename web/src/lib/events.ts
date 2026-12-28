@@ -32,7 +32,8 @@ export async function getBoardData(from: string, to: string): Promise<{ games: G
   return { games: games.data, events: events.data }
 }
 
-// 지금 쓸 수 있는 리딤코드(켜진 것만 RLS가 보여 준다)와 게임 목록. 새로 확인한 코드부터.
+// 지금 쓸 수 있는 리딤코드(게시했고 만료되지 않은 것만 RLS가 보여 준다)와 게임 목록. 새로 확인한 코드부터.
+// 관리자 화면에서 저장하면 updateTag('codes')로 바로 반영된다.
 export async function getCodes(): Promise<{ games: Game[]; codes: RedeemCode[] }> {
   'use cache'
   cacheLife('hours')
@@ -45,7 +46,7 @@ export async function getCodes(): Promise<{ games: Game[]; codes: RedeemCode[] }
   const sb = createClient(url, key, { auth: { persistSession: false } })
   const [games, codes] = await Promise.all([
     sb.from('games').select('id, slug, name, color, icon_url').order('sort'),
-    sb.from('redeem_codes').select('id, game_id, code, rewards, first_seen_at, last_seen_at').order('first_seen_at', { ascending: false }).order('id'),
+    sb.from('redeem_codes').select('id, game_id, code, rewards, source_url, expires_at, first_seen_at, last_seen_at').order('first_seen_at', { ascending: false }).order('id'),
   ])
   if (games.error) throw new Error(`games 조회 실패: ${games.error.message}`)
   if (codes.error) throw new Error(`redeem_codes 조회 실패: ${codes.error.message}`)

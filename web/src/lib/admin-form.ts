@@ -6,7 +6,11 @@ const fail = (error: string) => ({ ok: false, error }) as const
 
 // 'YYYY-MM-DDTHH:mm' (datetime-local 입력값) ↔ ISO. 입력은 항상 한국 시간.
 export const kstInput = (iso: string) => new Date(Date.parse(iso) + 9 * 36e5).toISOString().slice(0, 16)
-const fromKst = (s = '') => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}:00Z`)) ? `${s}:00+09:00` : null)
+// 2월 31일처럼 없는 날짜는 Date가 다음 달로 넘기므로 되돌려 비교한다
+export const fromKst = (s = '') => {
+  const ms = Date.parse(`${s}:00Z`)
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s) && !Number.isNaN(ms) && new Date(ms).toISOString().startsWith(s) ? `${s}:00+09:00` : null
+}
 
 const image = (s = '') => {
   const url = s.trim() || null
