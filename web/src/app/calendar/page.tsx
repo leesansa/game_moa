@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { cookies } from 'next/headers'
 import { connection } from 'next/server'
 import { CalendarView } from '@/components/CalendarView'
-import { DeadlinePanel } from '@/components/DeadlinePanel'
+import { AllCodesLink, CodePanel } from '@/components/CodePanel'
 import { ListView } from '@/components/ListView'
 import { ScheduleFilters } from '@/components/ScheduleFilters'
 import { ViewIcon } from '@/components/ScheduleUI'
@@ -55,7 +55,7 @@ async function Board({ searchParams }: { searchParams: Promise<Params> }) {
   const view = (['calendar', 'list'] as const).find(value => value === one('view'))
   const sort = one('sort') === 'name' ? 'name' : undefined // 기본은 마감순
   const pickedTypes = list('types')
-  // 다른 달을 보고 있어도 '진행 중'과 '마감 가까운 일정'은 오늘 기준으로 보여 준다. 이번 달 일정에는 오늘 것이 이미 들어 있다.
+  // 다른 달을 보고 있어도 '진행 중'과 '24시간 내 종료'는 오늘 기준으로 보여 준다. 이번 달 일정에는 오늘 것이 이미 들어 있다.
   const board = getBoardData(from, to)
   const [{ games, events }, current] = await Promise.all([board, from === monthOf(today) ? board : getBoardData(today, today)])
   // 주소에 게임이 없으면 지난번에 고른 관심 게임을 쓴다
@@ -103,6 +103,9 @@ async function Board({ searchParams }: { searchParams: Promise<Params> }) {
       </div>
       {isSample && <p role="note" className="mb-4 rounded-lg border border-line bg-soft px-3 py-2 text-xs leading-5 text-muted">예시 데이터가 표시되고 있습니다. 실제 일정은 데이터 연결 후 제공됩니다.</p>}
 
+      {/* 넓은 화면에서는 달력 옆 리딤코드 칸에 같은 버튼이 있다 */}
+      <AllCodesLink className="mb-5 xl:hidden" />
+
       <div className="mb-6 space-y-5">
         <ScheduleFilters games={games} pickedGames={pickedGames} pickedTypes={pickedTypes} href={href} />
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
@@ -123,7 +126,7 @@ async function Board({ searchParams }: { searchParams: Promise<Params> }) {
           {view !== 'calendar' && <div className={view ? '' : 'md:hidden'}><ListView games={shownGames} events={shown} now={now} /></div>}
         </div>
         </ViewTransition>
-        <DeadlinePanel games={games} events={ongoing} now={now} />
+        <Suspense fallback={<div className="hidden xl:block" />}><CodePanel games={shownGames} now={now} /></Suspense>
       </div>
     </div>
   )
