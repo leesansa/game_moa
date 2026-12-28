@@ -1,12 +1,13 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { connection } from 'next/server'
+import { CodeExpiry } from '@/components/CodeExpiry'
 import { CopyButton } from '@/components/CopyButton'
 import { EmptyState, GameIcon } from '@/components/ScheduleUI'
 import { SiteHeader } from '@/components/SiteHeader'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { isAutoGame, redeemUrl, rewardText, usable } from '@/lib/codes'
-import { kstDate, md, mdhm, requestTime } from '@/lib/date'
+import { mdhm, requestTime } from '@/lib/date'
 import { getCodes } from '@/lib/events'
 
 export const metadata: Metadata = {
@@ -64,8 +65,8 @@ async function Codes() {
                   <div className="min-w-0 flex-1">
                     <p className="font-mono text-base font-bold select-all [overflow-wrap:anywhere]">{c.code}</p>
                     <p className="mt-1 text-xs leading-5 text-muted [overflow-wrap:anywhere]">{rewardText(c.rewards) || '보상 정보 없음'}</p>
-                    <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs tabular-nums text-muted">
-                      {c.expires_at ? `${mdhm(c.expires_at)} 만료` : `${md(kstDate(c.first_seen_at))} 처음 확인`}
+                    <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                      <CodeExpiry at={c.expires_at} now={now} />
                       {url && <a href={url} target="_blank" rel="noreferrer" aria-label={`${c.code} 공식 교환 페이지 (새 탭)`} className={`inline-flex min-h-8 items-center font-medium ${external}`}>교환 페이지 ↗</a>}
                       {c.source_url && <a href={c.source_url} target="_blank" rel="noreferrer" aria-label={`${c.code} 출처 (새 탭)`} className={`inline-flex min-h-8 items-center font-medium ${external}`}>출처 ↗</a>}
                     </p>
