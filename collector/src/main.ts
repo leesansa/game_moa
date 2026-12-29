@@ -10,7 +10,7 @@ import { usableImage } from './image.ts'
 import { listPosts, postBody } from './hoyolab.ts'
 import { azurlane, daumCafe, endfield, nexon, nikke, silverpalacelab, steam, stove, wuwa } from './sites.ts'
 import type { Extracted, Parser, Post, Source } from './types.ts'
-import { check, resolveAfterUpdate } from './validate.ts'
+import { check, resolveAfterUpdate, wanted } from './validate.ts'
 
 const DRY = process.argv.includes('--dry-run')
 // 키가 있는 쪽을 쓴다: Claude → Gemini → 규칙
@@ -83,7 +83,7 @@ async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source, 
       if (DRY && text !== body) console.log(`  그림에서 읽음: ${p.title} (${text.length - body.length}자)`)
       const { items: raw, fallback } = await extract(s, p, text, conn ? await db.knownEvents(conn, rawId) : [])
       maints.unshift(...raw.filter((e) => e.type === 'maintenance' && check(e, p.published_at).publish)) // 추측한 점검 시각은 다른 일정에 쓰지 않음
-      const items = resolveAfterUpdate(raw, maints, p.published_at)
+      const items = resolveAfterUpdate(raw, maints, p.published_at).filter((e) => wanted(e.type, s.slug))
       const cover_url = items.length ? await usableImage(imagesOf(body)[0]) : null
       for (const e of items) {
         // DB 제약(end_at >= start_at)에 걸려 같은 공지의 나머지 일정까지 막지 않게, 날짜가 잘못된 일정만 버림

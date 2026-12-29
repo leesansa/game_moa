@@ -30,6 +30,7 @@ export type Source = {
   id: number
   game_id: number
   game_name: string
+  slug?: string // --dry-run에는 없다
   timezone: string
   kind: string
   url: string

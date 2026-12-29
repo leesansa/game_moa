@@ -19,12 +19,12 @@ export async function activeSources(db: SupabaseClient): Promise<Source[]> {
   const rows = must(
     await db
       .from('sources')
-      .select('id, game_id, kind, url, parser_key, fail_count, games!inner(name, timezone, is_active)')
+      .select('id, game_id, kind, url, parser_key, fail_count, games!inner(name, slug, timezone, is_active)')
       .eq('games.is_active', true)
       .order('id'), // 점검 공지 소스를 먼저 등록해 두면 뒤 소스의 "점검 후 ~" 시작을 채울 수 있다
     'sources 조회',
-  ) as unknown as (Source & { games: { name: string; timezone: string } })[]
-  return rows.map((s) => ({ ...s, game_name: s.games.name, timezone: s.games.timezone }))
+  ) as unknown as (Source & { games: { name: string; slug: string; timezone: string } })[]
+  return rows.map((s) => ({ ...s, game_name: s.games.name, slug: s.games.slug, timezone: s.games.timezone }))
 }
 
 export async function startRun(db: SupabaseClient, sourceId: number) {

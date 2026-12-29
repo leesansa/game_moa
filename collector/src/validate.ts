@@ -2,6 +2,11 @@ import type { Extracted } from './types.ts'
 
 const DAY = 864e5
 
+// 공식 방송을 모으는 게임. 다른 게임의 공지에서 나온 방송은 저장하지 않는다.
+// 바꾸면 web/src/lib/broadcasts.ts의 같은 목록도 고친다.
+const BROADCAST_GAMES = ['genshin', 'hsr', 'zzz', 'endfield', 'wuwa', 'nikke', 'arknights']
+export const wanted = (type: Extracted['type'], slug?: string) => type !== 'broadcast' || !slug || BROADCAST_GAMES.includes(slug)
+
 // 기획서 6장 7단계: 모두 통과하면 자동 게시(published), 하나라도 어기면 draft로 숨김
 export function check(e: Extracted, publishedAt: string): { publish: boolean; reason?: string } {
   const s = Date.parse(e.start_at)

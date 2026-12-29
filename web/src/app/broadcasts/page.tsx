@@ -6,7 +6,7 @@ import { GameFilters } from '@/components/GameFilters'
 import { EmptyState } from '@/components/ScheduleUI'
 import { SiteHeader } from '@/components/SiteHeader'
 import { ThemeToggle } from '@/components/ThemeToggle'
-import { PAST_DAYS, splitBroadcasts } from '@/lib/broadcasts'
+import { BROADCAST_GAMES, PAST_DAYS, splitBroadcasts } from '@/lib/broadcasts'
 import { requestTime, todayKst } from '@/lib/date'
 import { getBroadcasts } from '@/lib/events'
 
@@ -49,7 +49,7 @@ async function Broadcasts({ searchParams }: { searchParams: Promise<Params> }) {
   const { open, ended } = splitBroadcasts(events.filter((e) => gameOf.has(e.game_id)), now)
   return (
     <>
-      <GameFilters games={ready} pending={games.filter((game) => !ready.includes(game))} picked={picked} pendingText="아직 확인된 방송 일정이 없는 게임입니다. 일정이 확인되면 추가합니다." href={(slugs) => (slugs.length ? `/broadcasts?games=${slugs.join(',')}` : '/broadcasts')} />
+      <GameFilters games={ready} pending={games.filter((game) => BROADCAST_GAMES.includes(game.slug) && !ready.includes(game))} picked={picked} pendingText="아직 확인된 방송 일정이 없는 게임입니다. 일정이 확인되면 추가합니다." href={(slugs) => (slugs.length ? `/broadcasts?games=${slugs.join(',')}` : '/broadcasts')} />
       {([['예정 · 진행 중', open, '예정된 방송이 없습니다.'], [`지난 방송 (최근 ${PAST_DAYS}일)`, ended, '']] as const).map(([title, list, empty]) => (list.length || empty) && (
         <section key={title} aria-label={title} className="mt-6">
           <h2 className="mb-3 text-xl font-bold">{title} {!!list.length && <span className="text-sm font-semibold text-muted">{list.length}개</span>}</h2>
