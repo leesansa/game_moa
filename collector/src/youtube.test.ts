@@ -14,13 +14,13 @@ test('예약 · 진행 · 최근에 끝난 방송만 고른다', () => {
   const v = (id: string, title: string, liveStreamingDetails?: object) => ({ id, snippet: { title, publishedAt: '2026-12-20T00:00:00Z' }, liveStreamingDetails })
   const got = parseVideos([
     v('up', '특별 방송', { scheduledStartTime: '2026-12-30T11:00:00Z' }),
-    v('done', '기념 방송', { scheduledStartTime: '2026-12-20T11:00:00Z', actualStartTime: '2026-12-20T11:01:00Z', actualEndTime: '2026-12-20T12:10:00Z' }),
+    v('done', '기념 방송', { scheduledStartTime: '2026-12-20T11:00:00Z', actualStartTime: '2026-12-20T10:45:08Z', actualEndTime: '2026-12-20T12:10:00Z' }),
     v('old', '여름 특별 방송', { actualStartTime: '2026-07-01T11:00:00Z', actualEndTime: '2026-07-01T12:00:00Z' }),
     v('mv', '기념 OST MV', { scheduledStartTime: '2026-12-30T11:00:00Z' }),
     v('clip', '특별 방송 하이라이트'),
   ], '명일방주', Date.parse('2026-12-29T00:00:00Z'))
   assert.deepEqual(got.map((b) => [b.post.external_id, b.start_at, b.end_at]), [
     ['up', '2026-12-30T11:00:00.000Z', '2026-12-30T13:00:00.000Z'],
-    ['done', '2026-12-20T11:01:00.000Z', '2026-12-20T12:10:00.000Z'],
+    ['done', '2026-12-20T11:00:00.000Z', '2026-12-20T12:10:00.000Z'],
   ])
 })
