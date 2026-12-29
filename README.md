@@ -143,7 +143,8 @@ const PARSERS: Record<string, Parser> = { hoyolab: { list: listPosts, body: post
 | 소녀전선2: 망명 | Steam 공식 뉴스 API (영어 공지, 확인한 인형·무기·이벤트 이름은 한국 서버 표기로 바꿈) | `steam` |
 | 실버 팰리스 | 비공식 팬 사이트 [실버 팰리스 연구소](https://silverpalacelab.com/ko/events/)의 일정표 (마크다운 판) | `silverpalacelab` |
 | 벽람항로 | 일본 공식 홈페이지의 점검 공지 (2주를 더해 한국 일정을 예상) | `azurlane` |
-| 명일방주, 트릭컬 리바이브, 이환, 리버스: 1999, 스텔라 소라 | 없음 (아래 [수집 범위](#기술적으로-고민한-점) 참고) | - |
+| 명조, 니케, 명일방주, 엔드필드의 공식 방송 | 공식 유튜브 채널의 예약 생방송 ([YouTube Data API](https://developers.google.com/youtube/v3)) | `youtube` |
+| 명일방주(방송 제외), 트릭컬 리바이브, 이환, 리버스: 1999, 스텔라 소라 | 없음 (아래 [수집 범위](#기술적으로-고민한-점) 참고) | - |
 
 ### 2. 시각은 LLM에 맡기지 않고 코드로 확정
 
@@ -324,7 +325,7 @@ create policy "admin write events" on events for all to authenticated
   - **리딤코드**는 넓은 화면에서 달력 옆에 마감이 가까운 코드부터 보여 주고(만료일을 모르는 코드는 게임마다 돌아가며 고릅니다), 위에서 고른 관심 게임을 따릅니다. 좁은 화면에서는 전체보기 버튼만 보여 줍니다.
   - 화이트 모드와 다크 모드를 고를 수 있습니다.
 - **특별 방송** (`/broadcasts`): 예정 · 진행 중인 공식 방송과 최근 30일 안에 끝난 방송을 보여 주고, 게임을 골라 볼 수 있습니다(`?games=genshin,hsr`). 일정 종류가 `방송`(broadcast)이고 게시한 것만 나옵니다.
-  - 공식 방송은 원신, 스타레일, 젠레스 존 제로, 엔드필드, 명조, 니케, 명일방주만 모읍니다. 이 중 지금 읽는 공식 공지에 방송 예고가 올라오는 것은 호요버스 게임 3개입니다. 나머지 4개는 관리자가 `/admin`에서 직접 넣습니다.
+  - 공식 방송은 원신, 스타레일, 젠레스 존 제로, 엔드필드, 명조, 니케, 명일방주만 모읍니다. 호요버스 게임 3개는 공식 공지에서, 나머지 4개는 공식 유튜브 채널의 예약 생방송에서 읽습니다.
 - **리딤코드** (`/codes`): 지금 쓸 수 있는 코드를 만료일, 복사 버튼과 함께 보여 줍니다. 게임별과 마감 임박순(`?sort=deadline`)으로 볼 수 있고, 게임을 골라 볼 수 있습니다(`?games=genshin,hsr`). 지금 쓸 수 있는 코드가 없는 게임은 "추후 업데이트 예정"으로 따로 보여 줍니다. 원신, 스타레일, 젠레스 존 제로는 자동으로 수집합니다. 공식 공지에는 코드가 거의 실리지 않아, 코드가 살아 있는지 매일 확인하는 비공식 공개 API [hoyo-codes](https://github.com/seriaati/hoyo-codes)를 하루 한 번 읽습니다. LLM은 쓰지 않습니다.
   - 나머지 게임은 Claude Duet이 정리한 표를 관리자가 `/admin/codes`에 붙여 넣고, 출처를 확인한 코드만 게시합니다. 붙여 넣은 글은 칸마다 검사하고([`code-import.ts`](web/src/lib/code-import.ts)), 거절한 코드는 남겨 두어 다시 후보로 올라오지 않습니다. Duet에 보낼 지시문도 이 화면에서 복사합니다.
 - **관리자** (`/admin`): 확인 필요 · 게시 중 · 숨김 일정을 고치고, 일정과 게임을 직접 추가하고, 채널별 수집 상태와 최근 오류를 봅니다. 저장하면 캐시를 비워 사이트에 바로 반영합니다.
@@ -431,9 +432,9 @@ npm test
 
 **DB까지 준비하기**
 
-1. Supabase 프로젝트를 만들고 SQL Editor에서 `0001_init.sql` → `0002_grants.sql` → `0003_admin.sql` → `0004_images.sql` → `0005_drop_unused_columns.sql` → `0006_redeem_codes.sql` → `0007_code_review.sql` → `seed.sql` 순서로 실행합니다. `seed.sql`은 예시 일정을 넣으므로 한 번만 실행합니다.
+1. Supabase 프로젝트를 만들고 SQL Editor에서 `0001_init.sql` → `0002_grants.sql` → `0003_admin.sql` → `0004_images.sql` → `0005_drop_unused_columns.sql` → `0006_redeem_codes.sql` → `0007_code_review.sql` → `seed.sql` → `0008_youtube_sources.sql` 순서로 실행합니다. `seed.sql`은 예시 일정을 넣으므로 한 번만 실행합니다.
 2. `web/.env.local`에는 URL과 publishable 키를, `collector/.env`에는 URL과 secret 키를 넣습니다.
 3. 관리자는 Authentication → Users에서 계정을 만든 뒤 `insert into admins (user_id) select id from auth.users where email = '<이메일>';`로 등록합니다.
-4. 자동 수집은 저장소 Secrets에 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`(선택 `DISCORD_WEBHOOK_URL`)를 넣으면 시작됩니다.
+4. 자동 수집은 저장소 Secrets에 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`(선택 `YOUTUBE_API_KEY`, `DISCORD_WEBHOOK_URL`)를 넣으면 시작됩니다.
 
 새 게임을 더하려면 `sites.ts`에 파서를 만들고 `main.ts`의 `PARSERS`에 등록한 뒤, `sources`에 행을 넣습니다.

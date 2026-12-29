@@ -11,6 +11,7 @@ import { listPosts, postBody } from './hoyolab.ts'
 import { azurlane, daumCafe, endfield, nexon, nikke, silverpalacelab, steam, stove, wuwa } from './sites.ts'
 import type { Extracted, Parser, Post, Source } from './types.ts'
 import { check, resolveAfterUpdate, wanted } from './validate.ts'
+import { fetchBroadcasts } from './youtube.ts'
 
 const DRY = process.argv.includes('--dry-run')
 // 키가 있는 쪽을 쓴다: Claude → Gemini → 규칙
@@ -44,6 +45,27 @@ async function alert(text: string) {
   if (hook) await fetch(hook, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content: `[게임 모아 수집기] ${text}` }) }).catch(() => {})
 }
 
+// 유튜브는 시각을 API가 정확히 주므로 LLM 추출을 거치지 않는다
+async function runYoutube(conn: ReturnType<typeof db.connect> | null, s: Source): Promise<number> {
+  const seen = conn ? await db.seenPosts(conn, s.id) : new Map<string, string>()
+  let fresh = 0
+  for (const b of await fetchBroadcasts(s.url, s.game_name, process.env.YOUTUBE_API_KEY!)) {
+    const hash = createHash('sha256').update(`${b.post.title}\n${b.post.version}`).digest('hex')
+    if (seen.get(b.post.external_id) === hash) continue
+    fresh++
+    const e: Extracted = { type: 'broadcast', title: b.title, start_at: b.start_at, end_at: b.end_at, start_after_update: false, confidence: 1 }
+    const v = check(e, b.post.published_at)
+    if (!conn) {
+      console.log(`  ${v.publish ? '게시' : '숨김'} [broadcast] ${e.title} | ${e.start_at} ~ ${e.end_at}${v.reason ? ` (${v.reason})` : ''}`)
+      continue
+    }
+    const rawId = await db.saveRawPost(conn, s.id, b.post, b.body, hash, 'pending')
+    await db.saveEvent(conn, { ...e, game_id: s.game_id, raw_post_id: rawId, source_url: b.post.url, status: v.publish ? 'published' : 'draft' })
+    await db.setExtractStatus(conn, rawId, 'done')
+  }
+  return fresh
+}
+
 async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source, maints: { end_at: string }[]) {
   // 리딤코드는 공지가 아니라 목록 하나라서 일정 추출을 거치지 않는다
   if (s.parser_key === 'hoyo_codes') {
@@ -51,6 +73,7 @@ async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source, 
     if (!conn) for (const c of codes) console.log(`  [리딤코드] ${c.code} | ${c.rewards || '보상 정보 없음'}`)
     return conn ? saveCodes(conn, s.game_id, codes) : codes.length
   }
+  if (s.parser_key === 'youtube') return runYoutube(conn, s)
   const parser = PARSERS[s.parser_key]
   if (!parser) throw new Error(`파서 없음: ${s.parser_key}`)
   const posts = (await parser.list(s.url)).filter((p) => Date.now() - Date.parse(p.published_at) < MAX_AGE)
@@ -110,13 +133,17 @@ async function runSource(conn: ReturnType<typeof db.connect> | null, s: Source, 
   return fresh
 }
 
+const noKey = (parser: string) => parser === 'youtube' && !process.env.YOUTUBE_API_KEY
+
 async function main() {
+  if (noKey('youtube')) console.log('YOUTUBE_API_KEY가 없어 유튜브 방송은 건너뜁니다.')
   console.log(LLM ? `일정 추출: ${LLM.name}` : 'LLM 키(ANTHROPIC_API_KEY 또는 GEMINI_API_KEY)가 없어 규칙 추출만 합니다. 결과는 모두 숨김(draft)으로 저장됩니다.')
 
   if (DRY) {
     const hoyo = (gid: number) => [[1, 15], [3, 20]].map(([type, size]) => `https://bbs-api-os.hoyolab.com/community/post/wapi/getNewsList?gids=${gid}&page_size=${size}&type=${type}`)
     const forum = (alias: string, board: number) => `https://forum.nexon.com/api/v1/board/${board}/threads?alias=${alias}&pageNo=1&paginationType=PAGING&pageSize=15&blockSize=5`
     const e7 = (board: number) => `https://api.onstove.com/cwms/v3.0/article_group/BOARD/${board}/article/list?sort_type_code=LATEST&page=1&size=15`
+    const youtube = (playlist: string) => [`https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&maxResults=50&playlistId=${playlist}`]
     // supabase/seed.sql의 sources와 같은 목록
     const list: [string, string, string[]][] = [
       ['원신', 'hoyolab', hoyo(2)],
@@ -133,10 +160,15 @@ async function main() {
       ['소녀전선2: 망명', 'steam', ['https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=3308670&count=15&feeds=steam_community_announcements']],
       ['벽람항로', 'azurlane', ['https://azurlane.jp/api/news/list?index=1&size=15&type=3']],
       ['실버 팰리스', 'silverpalacelab', ['https://silverpalacelab.com/md/ko/events.md']],
+      ['명조: 워더링 웨이브', 'youtube', youtube('UUKuq0c-RXYaulECSuu5hFug')],
+      ['승리의 여신: 니케', 'youtube', youtube('UUzoVPjV8FF2om0Zj3XRPwVw')],
+      ['명일방주', 'youtube', youtube('UUnnbUv4urnbWgb_lgGUfeBw')],
+      ['명일방주: 엔드필드', 'youtube', youtube('UUIf9gYpmmIJV7flBhUhuqYQ')],
       ['리딤코드', 'hoyo_codes', ['genshin', 'hkrpg', 'nap'].map((game) => `https://hoyo-codes.seria.moe/codes?game=${game}`)],
     ]
     const only = process.argv.slice(2).find((a) => !a.startsWith('--'))
     for (const [game_name, parser_key, urls] of list.filter(([g]) => !only || g.includes(only))) {
+      if (noKey(parser_key)) continue
       const maints: { end_at: string }[] = []
       for (const url of urls) {
         console.log(`\n== ${game_name} ${url}`)
@@ -148,6 +180,7 @@ async function main() {
 
   const conn = db.connect()
   for (const s of await db.activeSources(conn)) {
+    if (noKey(s.parser_key)) continue
     const runId = await db.startRun(conn, s.id)
     try {
       const fresh = await runSource(conn, s, await db.recentMaintenances(conn, s.game_id))
