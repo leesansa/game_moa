@@ -2,6 +2,7 @@ import { Suspense, ViewTransition } from 'react'
 import Link from 'next/link'
 import { cookies } from 'next/headers'
 import { connection } from 'next/server'
+import { AllBroadcastsLink, BroadcastPanel } from '@/components/BroadcastPanel'
 import { CalendarView } from '@/components/CalendarView'
 import { AllCodesLink, CodePanel } from '@/components/CodePanel'
 import { ListView } from '@/components/ListView'
@@ -21,7 +22,7 @@ type Params = { [key: string]: string | string[] | undefined }
 
 export default function Page({ searchParams }: { searchParams: Promise<Params> }) {
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-8 lg:px-12">
+    <div className="mx-auto w-full max-w-[1760px] px-4 sm:px-8 lg:px-12">
       <a href="#schedule" className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:z-50 focus:rounded focus:bg-surface focus:p-3">일정으로 건너뛰기</a>
       <SiteHeader current="/calendar" />
       <main id="schedule" className="py-5 sm:py-8">
@@ -103,8 +104,11 @@ async function Board({ searchParams }: { searchParams: Promise<Params> }) {
       </div>
       {isSample && <p role="note" className="mb-4 rounded-lg border border-line bg-soft px-3 py-2 text-xs leading-5 text-muted">예시 데이터가 표시되고 있습니다. 실제 일정은 데이터 연결 후 제공됩니다.</p>}
 
-      {/* 넓은 화면에서는 달력 옆 리딤코드 칸에 같은 버튼이 있다 */}
-      <AllCodesLink className="mb-5 xl:hidden" />
+      {/* 넓은 화면에서는 달력 양옆의 방송 · 리딤코드 칸에 같은 버튼이 있다 */}
+      <div className="mb-5 grid gap-3 max-xl:sm:grid-cols-2 min-[90rem]:hidden">
+        <AllBroadcastsLink />
+        <AllCodesLink className="xl:hidden" />
+      </div>
 
       <div className="mb-6 space-y-5">
         <ScheduleFilters games={games} pickedGames={pickedGames} pickedTypes={pickedTypes} href={href} />
@@ -119,7 +123,8 @@ async function Board({ searchParams }: { searchParams: Promise<Params> }) {
         </div>
       </div>
 
-      <div className="grid items-start gap-7 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid items-start gap-7 xl:grid-cols-[minmax(0,1fr)_300px] min-[90rem]:grid-cols-[250px_minmax(0,1fr)_280px] min-[90rem]:gap-6">
+        <Suspense fallback={<div className="hidden min-[90rem]:block" />}><BroadcastPanel games={shownGames} now={now} /></Suspense>
         <ViewTransition key={from} name="month" share={SLIDE} default="none">
         <div className="min-w-0">
           {view !== 'list' && <div className={view ? '' : 'max-md:hidden'}><CalendarView from={from} days={days} today={today} now={now} games={sortGames(shownGames, shown, now, sort === 'name')} events={shown} sortLinks={sortLinks} /></div>}

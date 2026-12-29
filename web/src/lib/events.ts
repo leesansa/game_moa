@@ -1,5 +1,6 @@
 import { cacheLife, cacheTag } from 'next/cache'
 import { createClient } from '@supabase/supabase-js'
+import { PAST_DAYS } from './broadcasts'
 import { addDays, kstMidnight } from './date'
 import { sampleCodes, sampleData } from './sample'
 import type { Game, GameEvent, RedeemCode } from './types'
@@ -29,6 +30,34 @@ export async function getBoardData(from: string, to: string): Promise<{ games: G
   ])
   if (games.error) throw new Error(`games 조회 실패: ${games.error.message}`)
   if (events.error) throw new Error(`events 조회 실패: ${events.error.message}`)
+  return { games: games.data, events: events.data }
+}
+
+// 앞으로 할 방송과 최근에 끝난 방송, 게임 목록. today(KST)는 캐시 열쇠라 날짜가 바뀌면 새로 읽는다.
+export async function getBroadcasts(today: string): Promise<{ games: Game[]; events: GameEvent[] }> {
+  'use cache'
+  cacheLife('hours')
+  cacheTag('events')
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+  if (!url || !key) {
+    const { games, events } = sampleData(today)
+    return { games, events: events.filter((e) => e.type === 'broadcast') }
+  }
+
+  const sb = createClient(url, key, { auth: { persistSession: false } })
+  const [games, events] = await Promise.all([
+    sb.from('games').select('id, slug, name, color, icon_url').order('sort'),
+    sb
+      .from('events')
+      .select('id, game_id, type, title, start_at, end_at, source_url, image_url')
+      .eq('type', 'broadcast')
+      .gte('end_at', kstMidnight(addDays(today, -PAST_DAYS)))
+      .order('start_at'),
+  ])
+  if (games.error) throw new Error(`games 조회 실패: ${games.error.message}`)
+  if (events.error) throw new Error(`방송 조회 실패: ${events.error.message}`)
   return { games: games.data, events: events.data }
 }
 
