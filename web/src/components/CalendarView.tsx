@@ -30,7 +30,7 @@ export function CalendarView({ from, days, today, now, games, events, sortLinks 
     const short = length < 8
     const narrow = length < 14 // 글자와 아이콘을 나란히 둘 폭이 안 되는 배너
     const left = short && p.end > days * 0.6
-    const period = kstDate(event.start_at) === kstDate(event.end_at) ? mdhm(event.start_at) : `${mdhm(event.start_at)} – ${mdhm(event.end_at)}`
+    const oneDay = kstDate(event.start_at) === kstDate(event.end_at)
     const illustrated = showable(event.image_url)
     const content = <>
       <span aria-hidden="true" className={`absolute inset-0 overflow-hidden bg-[linear-gradient(120deg,var(--game),#1b1533)] ${p.continuesBefore ? 'rounded-l-sm' : 'rounded-l-xl'} ${p.continuesAfter ? 'rounded-r-sm' : 'rounded-r-xl'} ${state.urgent ? 'ring-2 ring-alert' : ''}`}>
@@ -42,13 +42,14 @@ export function CalendarView({ from, days, today, now, games, events, sortLinks 
       <span className={`absolute inset-x-0 bottom-0 flex flex-col items-start gap-1.5 p-3 text-white ${illustrated ? '' : narrow ? 'max-md:pr-14' : 'pr-14'} ${short ? `md:inset-y-0 md:w-64 md:justify-center md:gap-1 md:p-0 md:text-ink ${left ? 'md:right-full md:left-auto md:mr-3 md:items-end md:text-right' : 'md:right-auto md:left-full md:ml-3'}` : ''}`}>
         <span className="flex flex-wrap items-center gap-1.5 text-xs leading-none font-semibold">
           <span className={`rounded-full px-2 py-1 ${state.urgent ? 'bg-alert text-paper' : state.kind === 'ongoing' ? 'bg-accent text-paper' : `border border-white/60 ${short ? 'md:border-line' : ''}`}`}>{state.label}</span>
-          <span className="tabular-nums">{period}</span>
-          <span className={short ? 'md:hidden' : ''}>{TYPE_LABEL[event.type]}</span>
+          {/* 폭이 15rem보다 좁은 배너에는 종료 시각만 적어 글자가 배너 밖으로 넘치지 않게 한다 */}
+          <span className="whitespace-nowrap tabular-nums">{oneDay ? mdhm(event.start_at) : <><span className={short ? '' : '@max-[15rem]:hidden'}>{mdhm(event.start_at)} </span>– {mdhm(event.end_at)}</>}</span>
+          <span className={short ? 'md:hidden' : '@max-[15rem]:hidden'}>{TYPE_LABEL[event.type]}</span>
         </span>
         <span className="line-clamp-2 text-[15px] leading-5 font-bold [overflow-wrap:anywhere]">{event.title}</span>
       </span>
     </>
-    const box = `group relative block h-28 rounded-xl md:col-start-[var(--start)] md:col-end-[var(--end)] ${short ? 'md:h-16' : ''} ${state.kind === 'ended' ? 'opacity-70 grayscale-[.7]' : ''}`
+    const box = `group @container relative block h-28 rounded-xl md:col-start-[var(--start)] md:col-end-[var(--end)] ${short ? 'md:h-16' : ''} ${state.kind === 'ended' ? 'opacity-70 grayscale-[.7]' : ''}`
     const style = { '--start': p.start + 1, '--end': p.end + 2, '--game': game.color } as CSSProperties
     return (
       <li key={event.id} className={`md:grid ${TRACK}`}>
