@@ -27,7 +27,8 @@ export const broadcastTitle = (title: string, game: string) => {
 // 제목에 "방송"이 있는 생방송만 고른다. 같은 채널의 뮤직비디오 최초 공개, 카운트다운, 행사장 중계는 뺀다.
 export const parseVideos = (items: Video[], game: string, now = Date.now()): Broadcast[] =>
   items.flatMap(({ id, snippet, liveStreamingDetails: live }) => {
-    const start = live?.actualStartTime ?? live?.scheduledStartTime
+    // 실제 시작(actualStartTime)은 대기 화면을 켠 시각이라 예고보다 10여 분 이르다. 예고한 시각을 쓴다.
+    const start = live?.scheduledStartTime ?? live?.actualStartTime
     if (!live || !start || !snippet.title.includes('방송')) return []
     const start_at = new Date(start).toISOString()
     // 종료 예정 시각은 거의 비어 있다. 2시간으로 보고, 끝난 뒤에는 실제 종료 시각으로 바뀐다.
