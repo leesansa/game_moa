@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { sameTitle } from './db.ts'
 import { clean, cleanTitle, fromEnglish, imagesOf, extractByRules, isImagePost, isScheduleTitle, normalizeTimes, numberImages, offsetOf, userText } from './extract.ts'
-import { check, resolveAfterUpdate } from './validate.ts'
+import { check, resolveAfterUpdate, wanted } from './validate.ts'
 import { htmlToText, withCover } from './hoyolab.ts'
 import { fitsBanner, imageSize } from './image.ts'
 import { azurlaneText, cafeDate, gf2Text, parseCafeBody, parseCafeList, parseEndfieldBody, parseEndfieldList, parseLabPage, steamText } from './sites.ts'
@@ -327,4 +327,24 @@ test('벽람항로 일본 공지: 새로 여는 일정만 2주 뒤 한국 시각
   const [e] = clean([{ ...base, type: 'event', title: '나의 주인공에게', ...at, confidence: 0.95 }], { title: '업데이트 안내', body, serverOffset: '+09:00', publishedAt: PUB })
   assert.equal(e.confidence, 0.95)
   assert.throws(() => azurlaneText('<p>x</p>', PUB))
+})
+
+test('방송: 종료가 없으면 시작부터 2시간으로 보고 게시한다', () => {
+  const body = '3.5 버전 「우리들의 시대에」 특별 방송이 12월 30일 20:30(KST)에 시작됩니다!'
+  const input = { title: '3.5 버전 특별 방송 예고', body, serverOffset: '+08:00', publishedAt: '2026-12-25T04:00:00Z' }
+  const e: Extracted = { type: 'broadcast', title: '3.5 버전 특별 방송', start_at: '2026-12-30T20:30:00+09:00', end_at: '2026-12-30T23:59:59+09:00', start_after_update: false, confidence: 0.95 }
+  const [r] = clean([e], input)
+  assert.equal(r.end_at, '2026-12-30T13:30:00.000Z')
+  assert.equal(check(r, input.publishedAt).publish, true)
+  // 시작 시각이 본문에 없으면 게시하지 않는다
+  assert.equal(check(clean([{ ...e, start_at: '2026-12-30T21:00:00+09:00' }], input)[0], input.publishedAt).publish, false)
+  // 종료가 적힌 드롭스는 그대로 둔다
+  const drops = clean([{ ...e, title: '드롭스', start_at: '2026-12-14T12:00:00+09:00', end_at: '2027-01-04T13:00:00+09:00' }], { ...input, title: '드롭스', body: '기간: 2026/12/14 12:00(KST) ~ 2027/01/04 13:00(KST)' })
+  assert.equal(drops[0].end_at, '2027-01-04T13:00:00+09:00')
+})
+
+test('방송은 정한 게임만 모은다', () => {
+  assert.equal(wanted('broadcast', 'zzz'), true)
+  assert.equal(wanted('broadcast', 'azurpromilia'), false)
+  assert.equal(wanted('event', 'azurpromilia'), true)
 })

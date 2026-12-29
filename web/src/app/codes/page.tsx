@@ -2,9 +2,9 @@ import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import Link from 'next/link'
 import { connection } from 'next/server'
-import { CodeFilters } from '@/components/CodeFilters'
 import { CodeExpiry } from '@/components/CodeExpiry'
 import { CopyButton } from '@/components/CopyButton'
+import { GameFilters } from '@/components/GameFilters'
 import { EmptyState, GameIcon } from '@/components/ScheduleUI'
 import { SiteHeader } from '@/components/SiteHeader'
 import { ThemeToggle } from '@/components/ThemeToggle'
@@ -24,7 +24,7 @@ type Params = { [key: string]: string | string[] | undefined }
 
 export default function Page({ searchParams }: { searchParams: Promise<Params> }) {
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-8 lg:px-12">
+    <div className="mx-auto w-full max-w-[1760px] px-4 sm:px-8 lg:px-12">
       <SiteHeader current="/codes" />
       <main className="py-5 sm:py-8">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">리딤코드</h1>
@@ -64,7 +64,7 @@ async function Codes({ searchParams }: { searchParams: Promise<Params> }) {
   const groups = shown.map((game) => ({ game, codes: codes.filter((c) => c.game_id === game.id) }))
   if (!groups.length) return <div className="mt-6"><EmptyState>지금 쓸 수 있는 리딤코드가 없습니다.</EmptyState></div>
   const tabs = <>
-  <CodeFilters games={ready} pending={games.filter((game) => !ready.includes(game))} picked={picked} href={(slugs) => href(slugs, deadline)} />
+  <GameFilters pendingText="지금 쓸 수 있는 코드를 아직 찾지 못한 게임입니다. 코드가 확인되면 추가합니다." games={ready} pending={games.filter((game) => !ready.includes(game))} picked={picked} href={(slugs) => href(slugs, deadline)} />
   <nav aria-label="리딤코드 정렬" className="mt-5 inline-flex rounded-full border border-line bg-surface p-1">
     {([[href(picked, false), '게임별', !deadline], [href(picked, true), '마감 임박순', deadline]] as const).map(([to, label, on]) => <Link key={label} scroll={false} href={to} aria-current={on ? 'page' : undefined} className={`inline-flex min-h-10 items-center rounded-full px-5 text-sm font-bold transition-colors motion-reduce:transition-none ${on ? 'bg-accent text-paper' : 'text-muted hover:text-ink'}`}>{label}</Link>)}
   </nav>
