@@ -4,7 +4,7 @@ const DAY = 864e5
 const KST = 9 * 36e5
 
 export const kstDate = (iso: string) => new Date(Date.parse(iso) + KST).toISOString().slice(0, 10)
-// 서버 컴포넌트는 요청마다 렌더되므로 요청 시각으로 쓴다
+// 관리자 화면은 요청마다 렌더되므로 요청 시각으로 쓴다
 export const requestTime = () => Date.now()
 export const todayKst = (now = Date.now()) => new Date(now + KST).toISOString().slice(0, 10)
 export const addDays = (ymd: string, n: number) => new Date(Date.parse(ymd) + n * DAY).toISOString().slice(0, 10)

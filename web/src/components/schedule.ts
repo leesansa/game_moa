@@ -1,4 +1,4 @@
-import { dayDiff, kstDate, remaining, untilStart } from '../lib/date.ts'
+import { addMonths, dayDiff, kstDate, kstMidnight, remaining, untilStart } from '../lib/date.ts'
 import type { Game, GameEvent } from '../lib/types.ts'
 
 export function eventState(event: GameEvent, now: number) {
@@ -44,4 +44,10 @@ export function placement(event: GameEvent, from: string, days: number) {
   const end = dayDiff(from, kstDate(event.end_at))
   if (end < 0 || start >= days) return null
   return { start: Math.max(0, start), end: Math.min(days - 1, end), continuesBefore: start < 0, continuesAfter: end >= days }
+}
+
+// 그 달(1일 from)과 기간이 겹치는 일정
+export function inMonth(events: GameEvent[], from: string) {
+  const [start, end] = [from, addMonths(from, 1)].map(day => Date.parse(kstMidnight(day)))
+  return events.filter(event => Date.parse(event.start_at) < end && Date.parse(event.end_at) >= start)
 }

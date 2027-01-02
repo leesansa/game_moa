@@ -31,5 +31,10 @@ User-agent: DuckAssistBot
 User-agent: MistralAI-User
 Disallow: /
 
+# 필터 주소는 조합이 끝없이 많고 내용이 같으므로 돌지 않게 한다.
 User-agent: *
+Disallow: /calendar?
+Disallow: /codes?
+Disallow: /broadcasts?
+Disallow: /admin
 Allow: /

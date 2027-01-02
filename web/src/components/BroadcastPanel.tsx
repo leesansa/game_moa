@@ -1,7 +1,6 @@
 import Link from 'next/link'
 import { splitBroadcasts } from '@/lib/broadcasts'
-import { getBroadcasts } from '@/lib/events'
-import { mdhm, todayKst } from '@/lib/date'
+import { mdhm } from '@/lib/date'
 import type { Game, GameEvent } from '@/lib/types'
 import { eventState } from './schedule'
 import { GameIcon } from './ScheduleUI'
@@ -41,11 +40,9 @@ export function BroadcastRow({ event, game, now }: { event: GameEvent; game: Gam
 }
 
 // games: 상단 필터로 고른 관심 게임
-export async function BroadcastPanel({ games, now }: { games: Game[]; now: number }) {
-  // 방송을 못 읽어도 일정은 보여야 하므로 여기서 멈춘다
-  const data = await getBroadcasts(todayKst(now)).catch((e) => { console.error(e); return null })
+export function BroadcastPanel({ games, events: all, now }: { games: Game[]; events: GameEvent[]; now: number }) {
   const gameOf = new Map(games.map((game) => [game.id, game]))
-  const events = data ? splitBroadcasts(data.events, now).open.filter((e) => gameOf.has(e.game_id)).slice(0, 6) : []
+  const events = splitBroadcasts(all.filter((e) => e.type === 'broadcast' && gameOf.has(e.game_id)), now).open.slice(0, 6)
   return (
     <aside aria-labelledby="broadcasts-heading" className="hidden space-y-4 min-[90rem]:sticky min-[90rem]:top-6 min-[90rem]:block">
       <AllBroadcastsLink />
@@ -53,7 +50,7 @@ export async function BroadcastPanel({ games, now }: { games: Game[]; now: numbe
         <h2 id="broadcasts-heading" className="border-b border-line p-4 text-lg font-bold">특별 방송</h2>
         {events.length
           ? <ul className="divide-y divide-line">{events.map((event) => <BroadcastRow key={event.id} event={event} game={gameOf.get(event.game_id)!} now={now} />)}</ul>
-          : <p className="p-4 text-sm leading-6 text-muted">{data ? '고른 게임에 예정된 방송이 없습니다.' : '방송 일정을 불러오지 못했습니다.'}</p>}
+          : <p className="p-4 text-sm leading-6 text-muted">고른 게임에 예정된 방송이 없습니다.</p>}
       </div>
     </aside>
   )
