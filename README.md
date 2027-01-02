@@ -437,4 +437,15 @@ npm test
 3. 관리자는 Authentication → Users에서 계정을 만든 뒤 `insert into admins (user_id) select id from auth.users where email = '<이메일>';`로 등록합니다.
 4. 자동 수집은 저장소 Secrets에 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`(선택 `YOUTUBE_API_KEY`, `DISCORD_WEBHOOK_URL`)를 넣으면 시작됩니다.
 
+**Cloudflare에 공개 화면 올리기**
+
+달력, 방송, 리딤코드 화면은 정적 파일로 만들어 Cloudflare Workers에도 올립니다([`cloudflare.yml`](.github/workflows/cloudflare.yml)). 1시간마다, 그리고 `main`의 `web/`이 바뀔 때 새로 만듭니다. 공지 그림은 줄여서 함께 올립니다([`export-images.mjs`](web/scripts/export-images.mjs)). 관리자 화면은 서버가 필요해 올리지 않으며, 관리자가 저장한 내용은 다음에 만들 때 보입니다.
+
+저장소 Secrets에 아래 값을 넣으면 시작되고, 하나라도 없으면 아무것도 올리지 않습니다.
+
+- `CLOUDFLARE_API_TOKEN`: Cloudflare의 **Edit Cloudflare Workers** 템플릿으로 만든 API 토큰
+- `CLOUDFLARE_ACCOUNT_ID`: Cloudflare 계정 ID
+- `SUPABASE_PUBLISHABLE_KEY`: Supabase의 publishable 키(secret 키가 아님)
+- `SUPABASE_URL`: 자동 수집에서 쓰는 값 그대로
+
 새 게임을 더하려면 `sites.ts`에 파서를 만들고 `main.ts`의 `PARSERS`에 등록한 뒤, `sources`에 행을 넣습니다.
