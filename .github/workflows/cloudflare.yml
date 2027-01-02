@@ -1,0 +1,75 @@
+name: cloudflare
+
+# 공개 화면(달력, 방송, 리딤코드)을 1시간마다 정적 파일로 만들어 Cloudflare에 올린다. 관리자 화면은 서버가 필요해 빼고 올린다.
+on:
+  schedule:
+    - cron: '23 * * * *'
+  push:
+    branches: [main]
+    paths: ['web/**', '.github/workflows/cloudflare.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: cloudflare
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    env:
+      STATIC_EXPORT: '1'
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      # 키가 하나라도 없으면 예시 데이터가 올라가므로 아무것도 하지 않는다
+      - id: keys
+        working-directory: .
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            if [ -z "${!name}" ]; then echo "::notice::$name 이(가) 없어 올리지 않습니다. README의 Cloudflare 설정을 보세요."; exit 0; fi
+          done
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - if: steps.keys.outputs.ready
+        uses: actions/checkout@v5
+      - if: steps.keys.outputs.ready
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - if: steps.keys.outputs.ready
+        uses: actions/cache/restore@v4
+        with:
+          path: web/.img-cache
+          key: img-none
+          restore-keys: img-
+      - if: steps.keys.outputs.ready
+        run: npm ci
+      # 정적 내보내기가 지원하지 않는 관리자 화면과 설정을 빼고 만든다
+      - if: steps.keys.outputs.ready
+        run: |
+          rm -r src/app/admin src/components/admin src/proxy.ts
+          sed -i '/^export const ensureStatic/d' src/app/*/page.tsx
+          npm run build
+          node scripts/export-images.mjs
+          cp cloudflare/_headers cloudflare/_redirects out/
+      - if: steps.keys.outputs.ready
+        uses: actions/cache/save@v4
+        with:
+          path: web/.img-cache
+          key: img-${{ hashFiles('web/.img-cache/**') }}
+      - if: steps.keys.outputs.ready
+        run: npx --yes wrangler@4.177.0 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

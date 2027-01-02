@@ -319,7 +319,7 @@ create policy "admin write events" on events for all to authenticated
 
 ## 사이트와 관리자 화면
 
-- **달력 · 목록** ([`/calendar`](https://game-moa-phi.vercel.app/calendar)): 서버 컴포넌트가 DB를 읽고 1시간 캐시합니다. 보기 방식, 달, 게임 정렬, 게임 · 종류 필터는 모두 주소(`?view=` `?from=` `?sort=` `?games=` `?types=`)에 담아서, 링크를 보내면 같은 화면이 열립니다. 고른 관심 게임은 쿠키로 기억해, 주소에 게임이 없으면 다음 방문에도 그대로 적용합니다.
+- **달력 · 목록** ([`/calendar`](https://game-moa-phi.vercel.app/calendar)): 화면을 미리 그려 두고 1시간마다 새로 그립니다. 방문할 때마다 서버가 그리지 않아 Vercel 무료 CPU 한도(월 4시간)를 아낍니다(특별 방송 · 리딤코드 화면도 같습니다). 필터와 달 이동은 브라우저가 처리하고, 지난 달은 두 달 전까지 볼 수 있습니다. 보기 방식, 달, 게임 정렬, 게임 · 종류 필터는 모두 주소(`?view=` `?from=` `?sort=` `?games=` `?types=`)에 담아서, 링크를 보내면 같은 화면이 열립니다. 고른 관심 게임은 쿠키로 기억해, 주소에 게임이 없으면 다음 방문에도 그대로 적용합니다.
   - **달력**은 한 달 단위로 보여 주고, 달을 넘기면 옆으로 미끄러지듯 바뀝니다. 게임은 마감이 가까운 순서가 기본이고 이름순으로 바꿀 수 있습니다.
   - **특별 방송**은 폭 1440px 이상인 화면에서 달력 왼쪽에 곧 시작하거나 끝날 방송부터 보여 줍니다. 그보다 좁으면 전체보기 버튼만 보여 줍니다.
   - **리딤코드**는 넓은 화면에서 달력 옆에 마감이 가까운 코드부터 보여 주고(만료일을 모르는 코드는 게임마다 돌아가며 고릅니다), 위에서 고른 관심 게임을 따릅니다. 좁은 화면에서는 전체보기 버튼만 보여 줍니다.
@@ -436,5 +436,16 @@ npm test
 2. `web/.env.local`에는 URL과 publishable 키를, `collector/.env`에는 URL과 secret 키를 넣습니다.
 3. 관리자는 Authentication → Users에서 계정을 만든 뒤 `insert into admins (user_id) select id from auth.users where email = '<이메일>';`로 등록합니다.
 4. 자동 수집은 저장소 Secrets에 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`(선택 `YOUTUBE_API_KEY`, `DISCORD_WEBHOOK_URL`)를 넣으면 시작됩니다.
+
+**Cloudflare에 공개 화면 올리기**
+
+달력, 방송, 리딤코드 화면은 정적 파일로 만들어 Cloudflare Workers에도 올립니다([`cloudflare.yml`](.github/workflows/cloudflare.yml)). 1시간마다, 그리고 `main`의 `web/`이 바뀔 때 새로 만듭니다. 공지 그림은 줄여서 함께 올립니다([`export-images.mjs`](web/scripts/export-images.mjs)). 관리자 화면은 서버가 필요해 올리지 않으며, 관리자가 저장한 내용은 다음에 만들 때 보입니다.
+
+저장소 Secrets에 아래 값을 넣으면 시작되고, 하나라도 없으면 아무것도 올리지 않습니다.
+
+- `CLOUDFLARE_API_TOKEN`: Cloudflare의 **Edit Cloudflare Workers** 템플릿으로 만든 API 토큰
+- `CLOUDFLARE_ACCOUNT_ID`: Cloudflare 계정 ID
+- `SUPABASE_PUBLISHABLE_KEY`: Supabase의 publishable 키(secret 키가 아님)
+- `SUPABASE_URL`: 자동 수집에서 쓰는 값 그대로
 
 새 게임을 더하려면 `sites.ts`에 파서를 만들고 `main.ts`의 `PARSERS`에 등록한 뒤, `sources`에 행을 넣습니다.

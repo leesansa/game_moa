@@ -16,6 +16,8 @@
 # next.js
 /.next/
 /out/
+/.img-cache/
+/.wrangler/
 
 # production
 /build

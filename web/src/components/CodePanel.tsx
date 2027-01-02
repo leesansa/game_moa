@@ -1,7 +1,6 @@
 import Link from 'next/link'
 import { pickCodes, rewardText } from '@/lib/codes'
-import { getCodes } from '@/lib/events'
-import type { Game } from '@/lib/types'
+import type { Game, RedeemCode } from '@/lib/types'
 import { CodeExpiry } from './CodeExpiry'
 import { CopyButton } from './CopyButton'
 import { GameIcon } from './ScheduleUI'
@@ -15,11 +14,9 @@ export function AllCodesLink({ className = '' }: { className?: string }) {
 }
 
 // games: 상단 필터로 고른 관심 게임
-export async function CodePanel({ games, now }: { games: Game[]; now: number }) {
-  // 코드를 못 읽어도 일정은 보여야 하므로 여기서 멈춘다
-  const data = await getCodes().catch((e) => { console.error(e); return null })
+export function CodePanel({ games, codes: all, now }: { games: Game[]; codes: RedeemCode[]; now: number }) {
   const gameOf = new Map(games.map(game => [game.id, game]))
-  const codes = data ? pickCodes(data.codes, [...gameOf.keys()], now, 6) : []
+  const codes = pickCodes(all, [...gameOf.keys()], now, 6)
   return (
     <aside aria-labelledby="codes-heading" className="hidden space-y-4 xl:sticky xl:top-6 xl:block">
       <AllCodesLink />
@@ -38,7 +35,7 @@ export async function CodePanel({ games, now }: { games: Game[]; now: number }) 
               <CopyButton text={code.code} />
             </div>
           </li>
-        })}</ul> : <p className="p-4 text-sm leading-6 text-muted">{data ? '고른 게임에 지금 쓸 수 있는 코드가 없습니다.' : '리딤코드를 불러오지 못했습니다.'}</p>}
+        })}</ul> : <p className="p-4 text-sm leading-6 text-muted">고른 게임에 지금 쓸 수 있는 코드가 없습니다.</p>}
       </div>
     </aside>
   )
