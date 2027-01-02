@@ -29,9 +29,9 @@
 
 만들고 끝낸 프로젝트가 아니라, **실제로 배포해 이용자를 받고 있는 서비스**입니다.
 
-- **배포:** 사이트는 Vercel, DB는 Supabase에 올렸고, 수집기는 GitHub Actions에서 매일 09:00(KST)에 돕니다.
+- **배포:** 공개 화면(달력 · 방송 · 리딤코드)은 Cloudflare Workers, 관리자 화면은 Vercel, DB는 Supabase에 올렸습니다. 공개 화면은 GitHub Actions가 1시간마다 새로 만들어 올리고, 수집기는 GitHub Actions에서 매일 09:00(KST)에 돕니다.
 - **홍보:** 서브컬쳐 게임 이용자가 모이는 곳에 직접 알렸습니다. 아카라이브, 미믹, 디스코드, 디시인사이드에 서비스를 소개하는 글을 올렸고, 게임 유튜버를 통해서도 소개했습니다.
-- **접속 규모:** 요청이 가장 몰린 때는 2026년 12월 24일 오전 8:00~8:05(KST)로, 5분 동안 CDN 요청 361건을 모두 정상(2XX)으로 응답했습니다. 12월 24일 기준 최근 12시간 동안의 요청은 약 5,600건이고, 그동안 서버 함수의 오류와 타임아웃은 0%였습니다. (Vercel Observability 기준. 페이지 하나를 열 때 요청이 여러 건 생기므로 요청 수가 곧 방문자 수는 아닙니다.)
+- **접속 규모:** 요청이 가장 몰린 때는 2026년 12월 24일 오전 8:00~8:05(KST)로, 5분 동안 CDN 요청 361건을 모두 정상(2XX)으로 응답했습니다. 12월 24일 기준 최근 12시간 동안의 요청은 약 5,600건이고, 그동안 서버 함수의 오류와 타임아웃은 0%였습니다. (공개 화면을 Vercel에서 운영하던 때의 Vercel Observability 기준. 페이지 하나를 열 때 요청이 여러 건 생기므로 요청 수가 곧 방문자 수는 아닙니다.)
 - **운영:** 공지 형식이 바뀌어 수집이 빠지거나 일정이 잘못 뽑히면 관리자 화면에서 고치고, 파서와 규칙을 고쳐 다시 배포합니다.
 
 ---
@@ -44,7 +44,7 @@
 | **수집기** | <img src="https://img.shields.io/badge/Node.js_24-5FA04E?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 24"> <img src="https://img.shields.io/badge/Gemini_API-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white" alt="Gemini API"> <img src="https://img.shields.io/badge/Zod-408AFF?style=for-the-badge&logo=zod&logoColor=white" alt="Zod"> |
 | **DB · 인증** | <img src="https://img.shields.io/badge/Supabase-3FCF8E?style=for-the-badge&logo=supabase&logoColor=white" alt="Supabase"> <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL"> |
 | **사이트** | <img src="https://img.shields.io/badge/Next.js_16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 16"> <img src="https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS"> |
-| **자동화 · 배포** | <img src="https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions"> <img src="https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Vercel"> |
+| **자동화 · 배포** | <img src="https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions"> <img src="https://img.shields.io/badge/Cloudflare_Workers-F38020?style=for-the-badge&logo=cloudflare&logoColor=white" alt="Cloudflare Workers"> <img src="https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Vercel"> |
 | **AI 도구** | <img src="https://img.shields.io/badge/Claude-D97757?style=for-the-badge&logo=claude&logoColor=white" alt="Claude"> <img src="https://img.shields.io/badge/GPT_(Codex)-412991?style=for-the-badge" alt="GPT (Codex)"> |
 
 수집기는 프레임워크 없이 Node.js로 돌립니다. Node 24가 TypeScript 파일을 바로 실행하고 테스트 도구도 내장하고 있어서, 빌드 과정이 따로 없습니다.
@@ -68,7 +68,7 @@ flowchart LR
   end
 
   DB[(Supabase Postgres<br/>raw_posts · events)]
-  WEB[Next.js 사이트<br/>1시간 캐시]
+  WEB[Next.js 사이트<br/>1시간마다 갱신]
   ADMIN[관리자 화면]
 
   CRON --> PARSE
@@ -319,7 +319,7 @@ create policy "admin write events" on events for all to authenticated
 
 ## 사이트와 관리자 화면
 
-- **달력 · 목록** ([`/calendar`](https://game-moa.fridgeo.workers.dev/calendar)): 화면을 미리 그려 두고 1시간마다 새로 그립니다. 방문할 때마다 서버가 그리지 않아 Vercel 무료 CPU 한도(월 4시간)를 아낍니다(특별 방송 · 리딤코드 화면도 같습니다). 필터와 달 이동은 브라우저가 처리하고, 지난 달은 두 달 전까지 볼 수 있습니다. 보기 방식, 달, 게임 정렬, 게임 · 종류 필터는 모두 주소(`?view=` `?from=` `?sort=` `?games=` `?types=`)에 담아서, 링크를 보내면 같은 화면이 열립니다. 고른 관심 게임은 쿠키로 기억해, 주소에 게임이 없으면 다음 방문에도 그대로 적용합니다.
+- **달력 · 목록** ([`/calendar`](https://game-moa.fridgeo.workers.dev/calendar)): 화면을 1시간마다 정적 파일로 만들어 Cloudflare에 올립니다. 방문할 때 서버가 그리지 않으므로 무료 한도에 걸리지 않습니다(특별 방송 · 리딤코드 화면도 같습니다). 필터와 달 이동은 브라우저가 처리하고, 지난 달은 두 달 전까지 볼 수 있습니다. 보기 방식, 달, 게임 정렬, 게임 · 종류 필터는 모두 주소(`?view=` `?from=` `?sort=` `?games=` `?types=`)에 담아서, 링크를 보내면 같은 화면이 열립니다. 고른 관심 게임은 쿠키로 기억해, 주소에 게임이 없으면 다음 방문에도 그대로 적용합니다.
   - **달력**은 한 달 단위로 보여 주고, 달을 넘기면 옆으로 미끄러지듯 바뀝니다. 게임은 마감이 가까운 순서가 기본이고 이름순으로 바꿀 수 있습니다.
   - **특별 방송**은 폭 1440px 이상인 화면에서 달력 왼쪽에 곧 시작하거나 끝날 방송부터 보여 줍니다. 그보다 좁으면 전체보기 버튼만 보여 줍니다.
   - **리딤코드**는 넓은 화면에서 달력 옆에 마감이 가까운 코드부터 보여 주고(만료일을 모르는 코드는 게임마다 돌아가며 고릅니다), 위에서 고른 관심 게임을 따릅니다. 좁은 화면에서는 전체보기 버튼만 보여 줍니다.
@@ -328,7 +328,7 @@ create policy "admin write events" on events for all to authenticated
   - 공식 방송은 원신, 스타레일, 젠레스 존 제로, 엔드필드, 명조, 니케, 명일방주만 모읍니다. 호요버스 게임 3개는 공식 공지에서, 나머지 4개는 공식 유튜브 채널의 예약 생방송에서 읽습니다.
 - **리딤코드** (`/codes`): 지금 쓸 수 있는 코드를 만료일, 복사 버튼과 함께 보여 줍니다. 게임별과 마감 임박순(`?sort=deadline`)으로 볼 수 있고, 게임을 골라 볼 수 있습니다(`?games=genshin,hsr`). 지금 쓸 수 있는 코드가 없는 게임은 "추후 업데이트 예정"으로 따로 보여 줍니다. 원신, 스타레일, 젠레스 존 제로는 자동으로 수집합니다. 공식 공지에는 코드가 거의 실리지 않아, 코드가 살아 있는지 매일 확인하는 비공식 공개 API [hoyo-codes](https://github.com/seriaati/hoyo-codes)를 하루 한 번 읽습니다. LLM은 쓰지 않습니다.
   - 나머지 게임은 Claude Duet이 정리한 표를 관리자가 `/admin/codes`에 붙여 넣고, 출처를 확인한 코드만 게시합니다. 붙여 넣은 글은 칸마다 검사하고([`code-import.ts`](web/src/lib/code-import.ts)), 거절한 코드는 남겨 두어 다시 후보로 올라오지 않습니다. Duet에 보낼 지시문도 이 화면에서 복사합니다.
-- **관리자** (`/admin`): 확인 필요 · 게시 중 · 숨김 일정을 고치고, 일정과 게임을 직접 추가하고, 채널별 수집 상태와 최근 오류를 봅니다. 저장하면 캐시를 비워 사이트에 바로 반영합니다.
+- **관리자** (`/admin`): 확인 필요 · 게시 중 · 숨김 일정을 고치고, 일정과 게임을 직접 추가하고, 채널별 수집 상태와 최근 오류를 봅니다. 저장한 내용은 공개 화면을 다음에 만들 때(최대 약 1시간 뒤) 보입니다.
 
 모든 저장은 Server Action의 첫 줄에서 관리자인지 확인하고, 입력값을 검사한 뒤 DB에 씁니다([`actions.ts`](web/src/app/admin/actions.ts) · [`admin-form.ts`](web/src/lib/admin-form.ts)).
 
@@ -351,7 +351,7 @@ export async function saveEvent(prev: FormState, fd: FormData): Promise<FormStat
 - **LLM을 믿는 범위:** LLM은 "무엇이 일정인가"만 정하고, 시각 해석 · 검증 · 게시 여부는 코드가 정합니다. 자동으로 게시되는 일정이라 틀린 것을 보여 주기보다 숨겨 두는 쪽을 골랐습니다.
 - **추측이 번지지 않게:** 점검 종료 시각은 다른 일정의 시작을 채우는 데 쓰입니다. 추측한 점검 시각을 쓰면 여러 일정이 함께 틀리므로, 검증을 통과한 점검만 씁니다.
 - **댓글 잘라내기:** 다음 카페는 글 페이지에 이용자 댓글이 함께 옵니다. 댓글의 날짜가 일정으로 뽑히지 않도록 본문 영역만 잘라서 넘깁니다.
-- **비용:** GitHub Actions(공개 저장소), Supabase · Vercel · Gemini의 무료 범위에서 돌도록 만들었습니다. 새 글만 LLM에 보내고, 분당 한도를 넘지 않게 호출 사이에 6초를 둡니다.
+- **비용:** GitHub Actions(공개 저장소), Supabase · Cloudflare · Vercel · Gemini의 무료 범위에서 돌도록 만들었습니다. 새 글만 LLM에 보내고, 분당 한도를 넘지 않게 호출 사이에 6초를 둡니다.
 
 ### 아쉬운 점과 다음에 할 것
 
